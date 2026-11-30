@@ -131,6 +131,41 @@ class SmsHouseholdTransportTest {
             + " Wyłączone: Czajnik.");
     }
 
+    //HAS-546: of a room opening only the first message of the alarm, to the members named for it, the title first; a
+    //repeat and the end never
+    @Test
+    void should_text_only_the_first_message_of_a_room_opening_alarm_with_its_title() {
+        final HouseholdNotification cold = roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0);
+        when(recipients.of(cold)).thenReturn(Mono.just(List.of(JAN)));
+        when(client.send(eq("Jan"), anyString(), anyString())).thenReturn(Mono.just(true));
+
+        assertThat(sut.carries(cold)).isTrue();
+        assertThat(sut.carries(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 1))).isFalse();
+        assertThat(sut.carries(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0))).isFalse();
+
+        sut.deliver(cold, HouseholdMessages.of(cold)).as(StepVerifier::create).verifyComplete();
+
+        verify(client).send("Jan", "+48500000002", "Drzwi: sanktuarium: Otwarte od 15 min, a na zewnątrz 7,5 °C - zamknij je.");
+    }
+
+    //nobody named for it is a setting to fix - no failure, Discord has the message
+    @Test
+    void should_text_nobody_when_none_is_named_for_a_room_opening_alarm() {
+        final HouseholdNotification cold = roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0);
+        when(recipients.of(cold)).thenReturn(Mono.just(List.of()));
+
+        sut.deliver(cold, HouseholdMessages.of(cold)).as(StepVerifier::create).verifyComplete();
+
+        verifyNoInteractions(client);
+    }
+
+    private static HouseholdNotification roomOpening(final HouseholdEvent event, final int reminder) {
+        return HouseholdNotification.builder()
+            .event(event).subject("Door").deviceId(162L).room(RoomName.SANCTUM)
+            .occurredAt(LocalDateTime.of(2026, 12, 1, 19, 15)).reminder(reminder)
+            .openSince(LocalDateTime.of(2026, 12, 1, 19, 0)).temperature(7.5).build();
+    }
+
     private static HouseholdNotification loadShedding(final HouseholdEvent event) {
         return HouseholdNotification.builder()
             .event(event).subject("SOLAX").deviceId(134L)

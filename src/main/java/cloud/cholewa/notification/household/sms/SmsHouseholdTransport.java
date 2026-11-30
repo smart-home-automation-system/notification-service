@@ -29,6 +29,9 @@ import java.util.List;
  * <p>
  * Of load shedding (HAS-522) the start and a load still at work go to the members at home, their title first; the end
  * is never texted.
+ * <p>
+ * Of a room opening left open in the cold (HAS-546) only the first message of the alarm, to the members named for it at
+ * home or not, its title first; a repeat and the end never.
  */
 @Slf4j
 class SmsHouseholdTransport implements HouseholdTransport {
@@ -71,6 +74,11 @@ class SmsHouseholdTransport implements HouseholdTransport {
         }
         if (HouseholdMessages.isGarageAlarm(notification)) {
             log.warn("None of household.garage.sms-members is switched on with a phone: no SMS for [{}] of [{}]",
+                notification.getEvent(), notification.getSubject());
+            return;
+        }
+        if (HouseholdMessages.isRoomOpeningAlarm(notification)) {
+            log.warn("None of household.room-opening.sms-members is switched on with a phone: no SMS for [{}] of [{}]",
                 notification.getEvent(), notification.getSubject());
             return;
         }

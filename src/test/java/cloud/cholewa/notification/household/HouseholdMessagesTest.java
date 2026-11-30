@@ -104,7 +104,8 @@ class HouseholdMessagesTest {
     @ParameterizedTest
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
-        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER"},
+        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "ROOM_OPENING_OPEN_COLD",
+        "ROOM_OPENING_CLOSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Dishwasher", event, 1));
@@ -118,7 +119,8 @@ class HouseholdMessagesTest {
     @ParameterizedTest
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
-        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER"},
+        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "ROOM_OPENING_OPEN_COLD",
+        "ROOM_OPENING_CLOSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event_of_another_device(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Coffee machine", event, 1));
@@ -415,6 +417,64 @@ class HouseholdMessagesTest {
         assertThat(HouseholdMessages.isIntercom(loadShedding(HouseholdEvent.LOAD_SHEDDING_STARTED, List.of()))).isFalse();
         assertThat(HouseholdMessages.isLoadShedding(loadShedding(HouseholdEvent.LOAD_SHEDDING_OVER, List.of()))).isTrue();
         assertThat(HouseholdMessages.isLoadShedding(notification("Dryer", HouseholdEvent.APPLIANCE_FINISHED, 0))).isFalse();
+    }
+
+    //HAS-546: a room opening left open in the cold - the sensor in Polish, its room after a colon, the words of the garage
+    //gate; the words are the owner's call on a real message
+    @Test
+    void should_word_a_room_opening_left_open_in_the_cold() {
+        final HouseholdMessage cold = HouseholdMessages.of(
+            roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0, 15).temperature(7.46));
+        final HouseholdMessage closed = HouseholdMessages.of(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 42));
+
+        assertThat(cold.title()).isEqualTo("Drzwi: sanktuarium");
+        assertThat(cold.text()).isEqualTo("Otwarte od 15 min, a na zewnątrz 7,5 °C - zamknij je.");
+        assertThat(cold.color()).isEqualTo(HouseholdMessages.ROOM_OPENING_ALARM_COLOR);
+        assertThat(cold.footer()).isEqualTo("24.10.2026 19:05");
+        assertThat(closed.title()).isEqualTo("Drzwi: sanktuarium");
+        assertThat(closed.text()).isEqualTo("Zamknięte po 42 min.");
+        assertThat(closed.color()).isEqualTo(HouseholdMessages.ROOM_OPENING_CLOSED_COLOR);
+    }
+
+    //a repeat says its number; the window by its Polish name, any other name as it comes; what the payload leaves out
+    //is left out of the words
+    @Test
+    void should_word_a_repeat_of_a_room_opening_and_what_is_missing() {
+        assertThat(HouseholdMessages.of(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 2, 75).temperature(-3.0)).text())
+            .isEqualTo("Otwarte od 1 h 15 min, a na zewnątrz -3,0 °C - zamknij je. (przypomnienie 2)");
+        assertThat(HouseholdMessages.of(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0, 15)
+            .subject(" WINDOW ").room(RoomName.BEDROOM)).title()).isEqualTo("Okno: sypialnia");
+        assertThat(HouseholdMessages.of(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0, 15)
+            .subject("Balkon")).title()).isEqualTo("Balkon: sanktuarium");
+        assertThat(HouseholdMessages.of(notification("Door", HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0)))
+            .extracting(HouseholdMessage::title, HouseholdMessage::text)
+            .containsExactly("Drzwi", "Otwarte, a na zewnątrz jest zimno - zamknij je.");
+        assertThat(HouseholdMessages.of(notification(" ", HouseholdEvent.ROOM_OPENING_CLOSED, 0)))
+            .extracting(HouseholdMessage::title, HouseholdMessage::text)
+            .containsExactly("Okno lub drzwi", "Zamknięte.");
+    }
+
+    //the subject is the sensor: never read as an appliance, even when it has the name of one
+    @Test
+    void should_word_a_room_opening_whatever_the_subject() {
+        assertThat(HouseholdMessages.of(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 5).subject("Dishwasher")).text())
+            .isEqualTo("Zamknięte po 5 min.");
+    }
+
+    //on the household channel, not the intercom; only the first message of the alarm texted, the end never
+    @Test
+    void should_text_only_the_first_message_of_a_room_opening_alarm() {
+        assertThat(HouseholdMessages.isIntercom(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0, 15))).isFalse();
+        assertThat(HouseholdMessages.isTexted(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 0, 15))).isTrue();
+        assertThat(HouseholdMessages.isTexted(roomOpening(HouseholdEvent.ROOM_OPENING_OPEN_COLD, 1, 45))).isFalse();
+        assertThat(HouseholdMessages.isTexted(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 45))).isFalse();
+        assertThat(HouseholdMessages.isRoomOpening(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 45))).isTrue();
+        assertThat(HouseholdMessages.isRoomOpeningAlarm(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 45))).isFalse();
+        assertThat(HouseholdMessages.isRoomOpening(garage(HouseholdEvent.GARAGE_GATE_OPEN_COLD, 0, 15))).isFalse();
+    }
+
+    private static HouseholdNotification roomOpening(final HouseholdEvent event, final int reminder, final int openMinutes) {
+        return notification("Door", event, reminder).room(RoomName.SANCTUM).openSince(AT.minusMinutes(openMinutes));
     }
 
     private static HouseholdNotification loadShedding(final HouseholdEvent event, final List<String> devices) {

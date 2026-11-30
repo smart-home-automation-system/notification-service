@@ -51,6 +51,12 @@ import java.util.Optional;
  * subject is the inverter, so the title says what it is - "Praca na baterii", "Prąd z sieci wrócił"; the loads of
  * {@code devices} after a colon, as energy-service names them. The start in orange, a load still at work in amber, the
  * end in green.
+ *
+ * <p>A room opening left open in the cold (HAS-546, smart-home-sdk 1.28.0, published by heating-service - HAS-547): an
+ * opening sensor of a room - a window or a door, first the door of sanctum - open while it is cold outside. Told on the
+ * household channel by the sensor (the two kinds of the registry by their Polish names, any other name as it comes) and
+ * its room in Polish after a colon, how long it stands open from {@code openSince}, the temperature, the number of a
+ * repeat - the words of the garage gate. The alarm in red, the end in green.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class HouseholdMessages {
@@ -84,6 +90,11 @@ public final class HouseholdMessages {
     static final int LOAD_SHEDDING_OVER_COLOR = 0x2ECC71;
     static final String LOAD_SHEDDING_TITLE = "Praca na baterii";
     static final String LOAD_SHEDDING_OVER_TITLE = "Prąd z sieci wrócił";
+    //a room opening left open in the cold (HAS-546): the alarm asks somebody to close it, closed is done
+    static final int ROOM_OPENING_ALARM_COLOR = 0xE74C3C;
+    static final int ROOM_OPENING_CLOSED_COLOR = 0x2ECC71;
+    //a payload without its sensor: what an opening sensor of a room watches
+    static final String ROOM_OPENING_TITLE = "Okno lub drzwi";
     private static final Locale POLISH = Locale.forLanguageTag("pl");
     //the clock the publishers stamp occurredAt and openSince with
     private static final ZoneId HOUSE = ZoneId.of("Europe/Warsaw");
@@ -104,6 +115,12 @@ public final class HouseholdMessages {
         "co detector", "Czujka czadu",
         "heat detector", "Czujka temperatury");
 
+    //the opening sensors of the registry are named by what they watch, in English (HAS-544: "Door"); both Polish names
+    //take the same forms - "otwarte", "zamknij je" - so any other name as it comes reads the same
+    private static final Map<String, String> OPENING_NAMES = Map.of(
+        "door", "Drzwi",
+        "window", "Okno");
+
     private static final DateTimeFormatter TIME_OF_THE_HOUSE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
 
     public static HouseholdMessage of(final HouseholdNotification notification) {
@@ -119,6 +136,9 @@ public final class HouseholdMessages {
         }
         if (isLoadShedding(notification)) {
             return loadShedding(notification, footer);
+        }
+        if (isRoomOpening(notification)) {
+            return roomOpening(notification, footer);
         }
         return polishNameOf(notification.getSubject())
             .map(name -> named(notification, name, footer))
@@ -151,6 +171,7 @@ public final class HouseholdMessages {
             case FIRE_ALARM, FIRE_ALARM_OVER -> fire(notification, footer);
             case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER ->
                 loadShedding(notification, footer);
+            case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
         };
     }
 
@@ -208,6 +229,7 @@ public final class HouseholdMessages {
             case FIRE_ALARM, FIRE_ALARM_OVER -> fire(notification, footer);
             case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER ->
                 loadShedding(notification, footer);
+            case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
         };
     }
 
@@ -280,14 +302,46 @@ public final class HouseholdMessages {
      * gate only the first message of an alarm (HAS-472, owner 2026-11-18 - the warning, a repeat and the end never) -
      * and that one to the members named for it, at home or not. Both events of a fire alarm are texted, to every member
      * with a phone at home or not (HAS-462). Of load shedding (HAS-522) the start and a load still at work, to the
-     * members at home - the end never.
+     * members at home - the end never. Of a room opening left open in the cold (HAS-546) only the first message of the
+     * alarm, to the members named for it at home or not - a repeat and the end never.
      */
     public static boolean isTexted(final HouseholdNotification notification) {
-        if (isGarageAlarm(notification)) {
+        if (isGarageAlarm(notification) || isRoomOpeningAlarm(notification)) {
             return Integer.valueOf(0).equals(notification.getReminder());
         }
         return !isSmog(notification) && !isIntercom(notification)
-            && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_OVER;
+            && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_OVER
+            && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED;
+    }
+
+    //a room opening left open in the cold, or closed after it (HAS-546)
+    public static boolean isRoomOpening(final HouseholdNotification notification) {
+        return isRoomOpeningAlarm(notification) || notification.getEvent() == HouseholdEvent.ROOM_OPENING_CLOSED;
+    }
+
+    //the alarm of a room opening (HAS-546): open while it is cold outside
+    public static boolean isRoomOpeningAlarm(final HouseholdNotification notification) {
+        return notification.getEvent() == HouseholdEvent.ROOM_OPENING_OPEN_COLD;
+    }
+
+    //"Drzwi: sanktuarium" - the room after a colon needs no case; "otwarte" and "zamknij je" fit the door and the window
+    private static HouseholdMessage roomOpening(final HouseholdNotification notification, final String footer) {
+        final String sensor = Optional.ofNullable(notification.getSubject())
+            .map(String::strip)
+            .filter(name -> !name.isEmpty())
+            .map(name -> OPENING_NAMES.getOrDefault(name.toLowerCase(Locale.ROOT), name))
+            .orElse(ROOM_OPENING_TITLE);
+        final String title = Optional.ofNullable(notification.getRoom())
+            .map(room -> sensor + ": " + roomInPolish(room))
+            .orElse(sensor);
+        if (notification.getEvent() == HouseholdEvent.ROOM_OPENING_CLOSED) {
+            return new HouseholdMessage(title,
+                openFor(notification).map(time -> "Zamknięte po " + time + ".").orElse("Zamknięte."), footer,
+                ROOM_OPENING_CLOSED_COLOR);
+        }
+        final String open = openFor(notification).map(time -> "Otwarte od " + time).orElse("Otwarte");
+        return new HouseholdMessage(title, open + temperature(notification) + " - zamknij je." + repeat(notification),
+            footer, ROOM_OPENING_ALARM_COLOR);
     }
 
     //the start and the end of an alarm of a fire detector (HAS-462)

@@ -100,6 +100,11 @@ household:
   # alarm, at home or not - comma-separated names from the manifest, never written here; none is no SMS (a WARN)
   garage:
     sms-members: ${garage-sms-members:}
+  # the SMS of the alarm of a room opening left open in the cold (HAS-546): the members of the registry texted the
+  # first message of an alarm, at home or not - comma-separated names from the manifest, never written here; none is no
+  # SMS (a WARN)
+  room-opening:
+    sms-members: ${room-opening-sms-members:}
   # the SMS of the household requests (HAS-410): every day at send-at in the zone of the house - the pod runs
   # in UTC - the pending requests of database-service texted to their recipients and marked sent. A cron of
   # Spring, six fields. POST /home/notification/requests/send runs the same pass by hand
