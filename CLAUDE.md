@@ -38,7 +38,7 @@ review.
   household test message to the household channel (Discord only; with `sms=true` also an SMS to the
   administrators, HAS-275; on the alert call too since HAS-335). It is deliberately **not**
   routed by `api-gateway-service`.
-- Uses libraries: `smart-home-sdk` 1.27.0 (the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
+- Uses libraries: `smart-home-sdk` 1.28.0 (the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
   `cholewa-commons` (2.0.0 since HAS-498 - with Spring Boot 4.2.0 and `spring-boot-starter-rabbitmq` in place of `spring-boot-starter-amqp`; 1.14.0 since HAS-430; 1.13.0 since HAS-335; 1.12.0 since HAS-276; 1.11.0 since HAS-274). The `WebClient`s of the push
   transport are built from the injected builder, so the Logbook filter of the library logs them
   with the `traceId` - there is no own `LogbookClientHandler`, and none may be added (every call
@@ -225,6 +225,20 @@ review.
     Smoke test `event=load shedding started` / `device running` / `over` (the `SOLAX` with sample loads). Must run
     before energy-service publishes: an event this version does not know fails the payload of that message alone (an
     ERROR), never another one.
+  - **A room opening left open in the cold** (HAS-546, `room opening open cold` / `room opening closed` of
+    smart-home-sdk 1.28.0, published by heating-service - HAS-547; epic HAS-543): on the household channel (not the
+    intercom), the rules of the garage gate. Title the sensor and its room after a colon - `Drzwi: sanktuarium`
+    (`OPENING_NAMES`: `Door` / `Window` of the registry to `Drzwi` / `Okno`, any other name as it comes; both Polish
+    names take "otwarte" and "zamknij je", so no other form is needed), a missing room left out; how long open from
+    `openSince`, the temperature in the decimal comma (a missing one "jest zimno", as for the garage), the repeat number;
+    the end says after how long. `isRoomOpening` is asked before the Polish names of the appliances. **Texted**: only the
+    first message of the alarm (`reminder` 0) to the members of `household.room-opening.sms-members`
+    (`RoomOpeningProperties`, manifest `room-opening-sms-members` - names never in the repository), at home or not, read
+    from the registry for each alarm (`SmsRecipients.namedFor` picks the garage or the room opening list), the title first;
+    none of them switched on with a phone is a WARN; a repeat and the end never. **Pushed**: the alarm to every
+    switched-on member at home or not (`toEverybody`), the end never (`carries`); tag `room-opening-<deviceId>`. Smoke
+    test `event=room opening open cold` / `room opening closed` (the `Door` of sanctum), `sms=true` to the
+    administrators alone, refused for the end. Must run before heating-service publishes.
   - **Every transport is tried, all at once, and a failed one fails nothing else**
     (`HouseholdDispatcher`, `flatMap`): logged at ERROR with the transport named. At once and not
     in series: Discord retrying for over a minute must not hold back the SMS and the push. The

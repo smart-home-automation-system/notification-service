@@ -10,6 +10,7 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -26,6 +27,9 @@ import java.util.stream.Collectors;
  * 2026-11-18: two of the household), at home or not, each switched on with a phone; the registry is read for each
  * such alarm - a rare message, never cached.
  * <p>
+ * **The alarm of a room opening left open in the cold goes the same way** (HAS-546, {@code
+ * household.room-opening.sms-members}): to the members named for it, at home or not.
+ * <p>
  * **A fire alarm goes to every member switched on with a phone** (HAS-462), at home or not - read the same way, for
  * each message, never cached.
  */
@@ -36,14 +40,20 @@ public class SmsRecipients {
     private final Mono<List<Recipient>> recipients;
     private final HouseholdRegistryClient registry;
     private final Set<String> garageMembers;
+    private final Set<String> roomOpeningMembers;
 
     public SmsRecipients(final PresentMembersClient presentMembers, final HouseholdRegistryClient registry,
-                         final List<String> garageMembers) {
+                         final List<String> garageMembers, final List<String> roomOpeningMembers) {
         this.recipients = Mono.defer(() -> Mono.zip(presentMembers.present(), registry.members())
                 .map(both -> recipientsOf(both.getT1(), both.getT2())))
             .cache(found -> CACHED_FOR, failure -> Duration.ZERO, () -> Duration.ZERO);
         this.registry = registry;
-        this.garageMembers = garageMembers.stream()
+        this.garageMembers = namesOf(garageMembers);
+        this.roomOpeningMembers = namesOf(roomOpeningMembers);
+    }
+
+    private static Set<String> namesOf(final List<String> members) {
+        return members.stream()
             .map(name -> name.strip().toLowerCase(Locale.ROOT))
             .filter(name -> !name.isEmpty())
             .collect(Collectors.toUnmodifiableSet());
@@ -55,16 +65,34 @@ public class SmsRecipients {
 
     /**
      * Who the SMS of this message goes to: every member with a phone for a fire alarm, the members named for a garage
-     * alarm, the members at home otherwise.
+     * alarm or a room opening alarm (HAS-546), the members at home otherwise.
      */
     public Mono<List<Recipient>> of(final HouseholdNotification notification) {
         return Mono.just(notification)
             .filter(HouseholdMessages::isFire)
-            .flatMap(fire -> registry.members().map(SmsRecipients::everybodyOf))
-            .switchIfEmpty(Mono.just(notification)
-                .filter(HouseholdMessages::isGarageAlarm)
-                .flatMap(alarm -> registry.members().map(this::garageRecipientsOf)))
+            .flatMap(fire -> everybody())
+            .switchIfEmpty(named(notification))
             .switchIfEmpty(Mono.defer(() -> recipients));
+    }
+
+    private Mono<List<Recipient>> named(final HouseholdNotification notification) {
+        return Mono.justOrEmpty(namedFor(notification)).flatMap(this::recipientsNamed);
+    }
+
+    private Mono<List<Recipient>> everybody() {
+        return registry.members().map(SmsRecipients::everybodyOf);
+    }
+
+    //the members the manifest names for an alarm: of a garage gate (HAS-472), of a room opening (HAS-546)
+    private Optional<Set<String>> namedFor(final HouseholdNotification notification) {
+        if (HouseholdMessages.isGarageAlarm(notification)) {
+            return Optional.of(garageMembers);
+        }
+        return HouseholdMessages.isRoomOpeningAlarm(notification) ? Optional.of(roomOpeningMembers) : Optional.empty();
+    }
+
+    private Mono<List<Recipient>> recipientsNamed(final Set<String> named) {
+        return registry.members().map(members -> namedRecipientsOf(named, members));
     }
 
     //a fire alarm (HAS-462): every member switched on with a phone, whoever is at home
@@ -75,9 +103,9 @@ public class SmsRecipients {
             .toList();
     }
 
-    private List<Recipient> garageRecipientsOf(final List<Member> members) {
+    private static List<Recipient> namedRecipientsOf(final Set<String> named, final List<Member> members) {
         return members.stream()
-            .filter(member -> member.name() != null && garageMembers.contains(member.name().toLowerCase(Locale.ROOT)))
+            .filter(member -> member.name() != null && named.contains(member.name().toLowerCase(Locale.ROOT)))
             .filter(member -> member.switchedOn() && hasPhone(member))
             .map(member -> new Recipient(member.name(), member.phone()))
             .toList();

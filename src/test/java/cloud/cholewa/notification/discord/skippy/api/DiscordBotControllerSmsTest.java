@@ -157,6 +157,30 @@ class DiscordBotControllerSmsTest {
         verifyNoInteractions(smsSmoke);
     }
 
+    //HAS-546: event=room opening open cold is a sample alarm of the door of sanctum - with sms=true texted to the
+    //administrators alone; its end is never texted, so with sms=true it is refused
+    @Test
+    void should_post_a_room_opening_sample_and_text_only_the_alarm_to_the_administrators() {
+        when(discordBotService.sendHouseholdMessage(any(), any())).thenReturn(Mono.empty());
+        when(smsSmoke.sendToAdministrators(any(), any())).thenReturn(Mono.just(1L));
+
+        webTestClient.get().uri("/skippy?category=household&event=room opening open cold&sms=true").exchange()
+            .expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=room opening closed").exchange().expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=room opening closed&sms=true").exchange()
+            .expectStatus().isBadRequest();
+
+        final ArgumentCaptor<HouseholdNotification> event = ArgumentCaptor.forClass(HouseholdNotification.class);
+        final ArgumentCaptor<HouseholdMessage> posted = ArgumentCaptor.forClass(HouseholdMessage.class);
+        verify(discordBotService, times(2)).sendHouseholdMessage(event.capture(), posted.capture());
+        assertThat(event.getAllValues()).extracting(HouseholdNotification::getEvent)
+            .containsExactly(HouseholdEvent.ROOM_OPENING_OPEN_COLD, HouseholdEvent.ROOM_OPENING_CLOSED);
+        assertThat(posted.getAllValues().get(0).title()).isEqualTo("Drzwi: sanktuarium");
+        assertThat(posted.getAllValues().get(0).text()).isEqualTo("Otwarte od 15 min, a na zewnątrz 7,5 °C - zamknij je.");
+        assertThat(posted.getAllValues().get(1).text()).isEqualTo("Zamknięte po 42 min.");
+        verify(smsSmoke).sendToAdministrators(event.getAllValues().get(0), posted.getAllValues().get(0));
+    }
+
     //HAS-472: event=garage is a sample cold alarm of a garage gate on the intercom channel - Discord only, so with
     //sms=true it is refused like every intercom event
     @Test

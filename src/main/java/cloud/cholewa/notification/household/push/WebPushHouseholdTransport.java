@@ -41,6 +41,9 @@ import java.util.List;
  * <p>
  * The three events of load shedding (HAS-522) go to the members at home - the house without the grid is where they are;
  * the end replaces the start silently.
+ * <p>
+ * A room opening left open in the cold (HAS-546) goes, like a garage gate, to every switched-on member at home or not;
+ * its end ({@code room opening closed}) is never pushed.
  */
 @Slf4j
 class WebPushHouseholdTransport implements HouseholdTransport {
@@ -79,7 +82,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
     @Override
     public boolean carries(final HouseholdNotification notification) {
         return notification.getEvent() != HouseholdEvent.GATE_OPENED
-            && notification.getEvent() != HouseholdEvent.GARAGE_GATE_CLOSED;
+            && notification.getEvent() != HouseholdEvent.GARAGE_GATE_CLOSED
+            && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED;
     }
 
     @Override
@@ -97,8 +101,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
             .flatMap(found -> send(found, notification, message));
     }
 
-    //the doorbell, a garage gate left open and a fire alarm: everybody switched on in the registry; every other event:
-    //who is at home
+    //the doorbell, a garage gate left open, a fire alarm and a room opening left open in the cold: everybody switched on in
+    //the registry; every other event: who is at home
     private Mono<List<String>> recipientsOf(final HouseholdNotification notification) {
         return Mono.just(notification)
             .filter(WebPushHouseholdTransport::toEverybody)
@@ -113,7 +117,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
     private static boolean toEverybody(final HouseholdNotification notification) {
         return notification.getEvent() == HouseholdEvent.DOORBELL_RINGING
             || HouseholdMessages.isGarageGate(notification)
-            || HouseholdMessages.isFire(notification);
+            || HouseholdMessages.isFire(notification)
+            || HouseholdMessages.isRoomOpeningAlarm(notification);
     }
 
     private Mono<Void> send(

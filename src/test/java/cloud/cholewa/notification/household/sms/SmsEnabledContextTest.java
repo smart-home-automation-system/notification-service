@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
     "household.sms.enabled=true",
     "household.sms.sender=smart-home",
-    "household.sms.token=test-token-not-real"
+    "household.sms.token=test-token-not-real",
+    "household.room-opening.sms-members=Ola, Jan"
 })
 @ActiveProfiles("test")
 class SmsEnabledContextTest {
@@ -34,6 +35,9 @@ class SmsEnabledContextTest {
     @Autowired
     private ObjectProvider<MarkedNotificationSms> markedNotificationSms;
 
+    @Autowired
+    private RoomOpeningProperties roomOpening;
+
     @Test
     void should_deliver_by_discord_and_by_sms() {
         assertThat(transports).extracting(HouseholdTransport::name).containsExactlyInAnyOrder("discord", "sms");
@@ -45,5 +49,11 @@ class SmsEnabledContextTest {
     @Test
     void should_text_the_messages_marked_for_an_sms() {
         assertThat(markedNotificationSms.getIfAvailable()).isNotNull();
+    }
+
+    //HAS-546: the members texted the alarm of a room opening - comma-separated in the manifest
+    @Test
+    void should_bind_the_members_named_for_a_room_opening_alarm() {
+        assertThat(roomOpening.smsMembers()).containsExactly("Ola", "Jan");
     }
 }

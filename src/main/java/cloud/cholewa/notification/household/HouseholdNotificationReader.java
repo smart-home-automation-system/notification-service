@@ -24,7 +24,8 @@ import java.util.stream.Collectors;
  * refused as a whole. The mapper is the one of Spring Boot, so a property the model does not know
  * (from a newer publisher) is ignored, not refused.
  * <p>
- * **A room this version does not know is read as no room** (HAS-462): the room only places a fire alarm, and
+ * **A room this version does not know is read as no room** (HAS-462): the room only places a fire alarm and a room
+ * opening left open in the cold (HAS-546), and
  * notification-service reads no registry, so it is not among the services that move to a new SDK first - a room added
  * there and published by safety-service before this service bumps must not drop the alarm. It is worded without its
  * room, and the unknown value is a WARN.

@@ -193,6 +193,31 @@ class WebPushHouseholdTransportTest {
             .occurredAt(LocalDateTime.of(2026, 11, 28, 10, 0)).reminder(0).devices(List.of("Czajnik")).build();
     }
 
+    //HAS-546: a room opening left open in the cold reaches every switched-on member, at home or not; a repeat replaces
+    //the message of the same sensor and sounds again
+    @Test
+    void should_push_a_room_opening_left_open_to_every_switched_on_member() {
+        final HouseholdNotification cold = HouseholdNotification.builder()
+            .event(HouseholdEvent.ROOM_OPENING_OPEN_COLD).subject("Door").deviceId(162L).room(RoomName.SANCTUM)
+            .occurredAt(LocalDateTime.of(2026, 12, 1, 19, 45)).reminder(1).temperature(7.5)
+            .openSince(LocalDateTime.of(2026, 12, 1, 19, 0)).build();
+        when(registry.members()).thenReturn(Mono.just(List.of(
+            new HouseholdRegistryClient.Member("Ola", null, true, "resident"),
+            new HouseholdRegistryClient.Member("Jan", null, false, "admin"))));
+        when(subscriptions.ofMembers(List.of("Ola"))).thenReturn(Mono.just(List.of(subscription(APPLE))));
+        when(sender.send(any(), any(), any())).thenReturn(Mono.just(WebPushSender.Outcome.DELIVERED));
+
+        sut.deliver(cold, HouseholdMessages.of(cold)).as(StepVerifier::create).verifyComplete();
+
+        final ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
+        verify(sender).send(any(), any(), payload.capture());
+        final JsonNode shown = jsonMapper.readTree(payload.getValue()).get("notification");
+        assertThat(shown.get("title").asString()).isEqualTo("Drzwi: sanktuarium");
+        assertThat(shown.get("tag").asString()).isEqualTo("room-opening-162");
+        assertThat(shown.get("renotify").asBoolean()).isTrue();
+        verifyNoInteractions(presentMembers);
+    }
+
     private static HouseholdNotification fire(final HouseholdEvent event) {
         return HouseholdNotification.builder().event(event).subject("Smoke detector").deviceId(151L)
             .room(RoomName.KITCHEN).occurredAt(LocalDateTime.of(2026, 11, 20, 19, 15)).reminder(0).build();
@@ -202,6 +227,8 @@ class WebPushHouseholdTransportTest {
     @Test
     void should_carry_every_event_but_the_opening_of_the_gate() {
         assertThat(sut.carries(intercom(HouseholdEvent.GARAGE_GATE_CLOSED))).isFalse();
+        assertThat(sut.carries(intercom(HouseholdEvent.ROOM_OPENING_CLOSED))).isFalse();
+        assertThat(sut.carries(intercom(HouseholdEvent.ROOM_OPENING_OPEN_COLD))).isTrue();
         assertThat(sut.carries(intercom(HouseholdEvent.GARAGE_GATE_OPEN_LONG))).isTrue();
         assertThat(sut.carries(intercom(HouseholdEvent.GATE_OPENED))).isFalse();
         assertThat(sut.carries(intercom(HouseholdEvent.DOORBELL_RINGING))).isTrue();

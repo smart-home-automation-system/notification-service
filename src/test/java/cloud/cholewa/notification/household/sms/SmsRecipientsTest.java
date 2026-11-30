@@ -58,7 +58,7 @@ class SmsRecipientsTest {
             return List.of("Ola");
         }));
         when(registry.members()).thenReturn(Mono.just(REGISTRY));
-        final SmsRecipients sut = new SmsRecipients(present, registry, List.of());
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of(), List.of());
 
         sut.recipients().as(StepVerifier::create).expectNextCount(1).verifyComplete();
         sut.recipients().as(StepVerifier::create).expectNextCount(1).verifyComplete();
@@ -74,7 +74,7 @@ class SmsRecipientsTest {
         final HouseholdRegistryClient registry = mock(HouseholdRegistryClient.class);
         when(present.present()).thenReturn(Mono.just(List.of("Ola")));
         when(registry.members()).thenReturn(Mono.just(REGISTRY));
-        final SmsRecipients sut = new SmsRecipients(present, registry, List.of(" daleko", "EWA", "Bez", "Nieznany"));
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of(" daleko", "EWA", "Bez", "Nieznany"), List.of("Ola"));
 
         sut.of(notification(HouseholdEvent.GARAGE_GATE_OPEN_COLD)).as(StepVerifier::create)
             .assertNext(found -> assertThat(found).extracting(SmsRecipients.Recipient::name).containsExactly("Daleko"))
@@ -91,7 +91,7 @@ class SmsRecipientsTest {
         final PresentMembersClient present = mock(PresentMembersClient.class);
         final HouseholdRegistryClient registry = mock(HouseholdRegistryClient.class);
         when(registry.members()).thenReturn(Mono.just(REGISTRY));
-        final SmsRecipients sut = new SmsRecipients(present, registry, List.of("Daleko"));
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of("Daleko"), List.of("Ola"));
 
         sut.of(notification(HouseholdEvent.FIRE_ALARM)).as(StepVerifier::create)
             .assertNext(found -> assertThat(found).extracting(SmsRecipients.Recipient::name)
@@ -99,6 +99,38 @@ class SmsRecipientsTest {
             .verifyComplete();
         sut.of(notification(HouseholdEvent.FIRE_ALARM_OVER)).as(StepVerifier::create)
             .assertNext(found -> assertThat(found).hasSize(3))
+            .verifyComplete();
+        verifyNoInteractions(present);
+    }
+
+    // HAS-546: the alarm of a room opening goes to the members named for it, at home or not, switched on with a phone -
+    // presence-service is not asked, and the garage list is not the room opening list; the end goes to nobody named
+    @Test
+    void should_text_a_room_opening_alarm_to_the_members_named_for_it_at_home_or_not() {
+        final PresentMembersClient present = mock(PresentMembersClient.class);
+        final HouseholdRegistryClient registry = mock(HouseholdRegistryClient.class);
+        when(registry.members()).thenReturn(Mono.just(REGISTRY));
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of("Jan"), List.of("DALEKO ", "ewa", "Bez", " "));
+
+        sut.of(notification(HouseholdEvent.ROOM_OPENING_OPEN_COLD)).as(StepVerifier::create)
+            .assertNext(found -> assertThat(found).extracting(SmsRecipients.Recipient::name).containsExactly("Daleko"))
+            .verifyComplete();
+        sut.of(notification(HouseholdEvent.GARAGE_GATE_OPEN_COLD)).as(StepVerifier::create)
+            .assertNext(found -> assertThat(found).extracting(SmsRecipients.Recipient::name).containsExactly("Jan"))
+            .verifyComplete();
+        verifyNoInteractions(present);
+    }
+
+    // none named is nobody to text, never the members at home instead
+    @Test
+    void should_text_nobody_of_a_room_opening_alarm_when_none_is_named() {
+        final PresentMembersClient present = mock(PresentMembersClient.class);
+        final HouseholdRegistryClient registry = mock(HouseholdRegistryClient.class);
+        when(registry.members()).thenReturn(Mono.just(REGISTRY));
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of("Jan"), List.of());
+
+        sut.of(notification(HouseholdEvent.ROOM_OPENING_OPEN_COLD)).as(StepVerifier::create)
+            .assertNext(found -> assertThat(found).isEmpty())
             .verifyComplete();
         verifyNoInteractions(present);
     }
@@ -118,7 +150,7 @@ class SmsRecipientsTest {
             ? Mono.error(new IllegalStateException("presence-service answered 503"))
             : Mono.just(List.of("Ola"))));
         when(registry.members()).thenReturn(Mono.just(REGISTRY));
-        final SmsRecipients sut = new SmsRecipients(present, registry, List.of());
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of(), List.of());
 
         sut.recipients().as(StepVerifier::create).expectErrorMessage("presence-service answered 503").verify();
         sut.recipients().as(StepVerifier::create)
