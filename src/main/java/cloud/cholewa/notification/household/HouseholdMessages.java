@@ -57,6 +57,10 @@ import java.util.Optional;
  * household channel by the sensor (the two kinds of the registry by their Polish names, any other name as it comes) and
  * its room in Polish after a colon, how long it stands open from {@code openSince}, the temperature, the number of a
  * repeat - the words of the garage gate. The alarm in red, the end in green.
+ *
+ * <p>The driveway gate left open (HAS-551, smart-home-sdk 1.29.0, published by gate-service - HAS-552..554): told on the
+ * intercom channel as "Brama wjazdowa" - never the registry name of the gate -, how long it stands open from {@code
+ * openSince}, the number of a repeat. The one alarm (open long) in red, the end in green.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class HouseholdMessages {
@@ -78,6 +82,10 @@ public final class HouseholdMessages {
     static final int GARAGE_WARNING_COLOR = 0xF39C12;
     static final int GARAGE_CLOSED_COLOR = 0x2ECC71;
     static final String GARAGE_TITLE = "Brama garażowa";
+    //the driveway gate left open (HAS-551): the alarm asks somebody to close it, closed is done
+    static final int DRIVEWAY_ALARM_COLOR = 0xE74C3C;
+    static final int DRIVEWAY_CLOSED_COLOR = 0x2ECC71;
+    static final String DRIVEWAY_TITLE = "Brama wjazdowa";
     //a fire alarm (HAS-462): the alarm needs everybody now, the end is good news
     static final int FIRE_ALARM_COLOR = 0xE74C3C;
     static final int FIRE_ALARM_OVER_COLOR = 0x2ECC71;
@@ -167,7 +175,7 @@ public final class HouseholdMessages {
                     .orElse(name + " opróżniona - dziękujemy!"), footer, ACKNOWLEDGED_COLOR);
             case SMOG_WARNING, SMOG_OVER -> smog(notification, footer);
             case DOORBELL_RINGING, GATE_OPENED, GARAGE_GATE_OPEN_COLD, GARAGE_GATE_OPEN_EMPTY_HOUSE, GARAGE_GATE_OPEN_LONG,
-                 GARAGE_GATE_CLOSED -> intercom(notification, footer);
+                 GARAGE_GATE_CLOSED, DRIVEWAY_GATE_OPEN_LONG, DRIVEWAY_GATE_CLOSED -> intercom(notification, footer);
             case FIRE_ALARM, FIRE_ALARM_OVER -> fire(notification, footer);
             case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER ->
                 loadShedding(notification, footer);
@@ -225,7 +233,7 @@ public final class HouseholdMessages {
                     .orElse(subject + " - potwierdzone, dziękujemy."), footer, ACKNOWLEDGED_COLOR);
             case SMOG_WARNING, SMOG_OVER -> smog(notification, footer);
             case DOORBELL_RINGING, GATE_OPENED, GARAGE_GATE_OPEN_COLD, GARAGE_GATE_OPEN_EMPTY_HOUSE, GARAGE_GATE_OPEN_LONG,
-                 GARAGE_GATE_CLOSED -> intercom(notification, footer);
+                 GARAGE_GATE_CLOSED, DRIVEWAY_GATE_OPEN_LONG, DRIVEWAY_GATE_CLOSED -> intercom(notification, footer);
             case FIRE_ALARM, FIRE_ALARM_OVER -> fire(notification, footer);
             case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER ->
                 loadShedding(notification, footer);
@@ -276,11 +284,23 @@ public final class HouseholdMessages {
             .toList();
     }
 
-    //the events of the intercom (HAS-451) and of the garage gates (HAS-472) - on the intercom channel of Discord
+    //the events of the intercom (HAS-451), of the garage gates (HAS-472) and of the driveway gate left open (HAS-551) -
+    //on the intercom channel of Discord
     public static boolean isIntercom(final HouseholdNotification notification) {
         return notification.getEvent() == HouseholdEvent.DOORBELL_RINGING
             || notification.getEvent() == HouseholdEvent.GATE_OPENED
-            || isGarageGate(notification);
+            || isGarageGate(notification)
+            || isDrivewayGate(notification);
+    }
+
+    //the driveway gate left open, or closed after it (HAS-551)
+    public static boolean isDrivewayGate(final HouseholdNotification notification) {
+        return isDrivewayGateAlarm(notification) || notification.getEvent() == HouseholdEvent.DRIVEWAY_GATE_CLOSED;
+    }
+
+    //the one alarm of the driveway gate (HAS-551): open for long, whoever is or is not at home
+    public static boolean isDrivewayGateAlarm(final HouseholdNotification notification) {
+        return notification.getEvent() == HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG;
     }
 
     //a garage gate left open, or closed after it (HAS-472)
@@ -303,10 +323,12 @@ public final class HouseholdMessages {
      * and that one to the members named for it, at home or not. Both events of a fire alarm are texted, to every member
      * with a phone at home or not (HAS-462). Of load shedding (HAS-522) the start and a load still at work, to the
      * members at home - the end never. Of a room opening left open in the cold (HAS-546) only the first message of the
-     * alarm, to the members named for it at home or not - a repeat and the end never.
+     * alarm, to the members named for it at home or not - a repeat and the end never. Of the driveway gate left open
+     * (HAS-551, owner 2026-11-28 - as a garage alarm) only the first message of the alarm, to the members named for a
+     * garage alarm at home or not - a repeat and the end never.
      */
     public static boolean isTexted(final HouseholdNotification notification) {
-        if (isGarageAlarm(notification) || isRoomOpeningAlarm(notification)) {
+        if (isGarageAlarm(notification) || isRoomOpeningAlarm(notification) || isDrivewayGateAlarm(notification)) {
             return Integer.valueOf(0).equals(notification.getReminder());
         }
         return !isSmog(notification) && !isIntercom(notification)
@@ -398,10 +420,25 @@ public final class HouseholdMessages {
         if (isGarageGate(notification)) {
             return garageGate(notification, footer);
         }
+        if (isDrivewayGate(notification)) {
+            return drivewayGate(notification, footer);
+        }
         if (notification.getEvent() == HouseholdEvent.DOORBELL_RINGING) {
             return new HouseholdMessage(DOORBELL_TITLE, "Ktoś dzwoni do bramy.", footer, DOORBELL_COLOR);
         }
         return new HouseholdMessage(GATE_TITLE, gateOpened(notification), footer, GATE_OPENED_COLOR);
+    }
+
+    //"Brama wjazdowa" (HAS-551): there is one driveway gate, so the title never carries its registry name
+    private static HouseholdMessage drivewayGate(final HouseholdNotification notification, final String footer) {
+        if (notification.getEvent() == HouseholdEvent.DRIVEWAY_GATE_CLOSED) {
+            return new HouseholdMessage(DRIVEWAY_TITLE,
+                openFor(notification).map(time -> "Zamknięta po " + time + ".").orElse("Zamknięta."), footer,
+                DRIVEWAY_CLOSED_COLOR);
+        }
+        final String open = openFor(notification).map(time -> "Otwarta od " + time).orElse("Otwarta");
+        return new HouseholdMessage(DRIVEWAY_TITLE, open + " - zamknij ją." + repeat(notification), footer,
+            DRIVEWAY_ALARM_COLOR);
     }
 
     //"Brama garażowa Kate": the registry name after the noun - nominative, no gender to agree with

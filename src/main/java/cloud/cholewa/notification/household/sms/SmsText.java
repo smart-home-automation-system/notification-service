@@ -23,12 +23,13 @@ final class SmsText {
     /**
      * The SMS of a household notification - one rule for the transport and the smoke test: the sentence of a garage
      * gate does not name the gate, nor that of a fire alarm the fire, nor that of load shedding (HAS-522) the battery,
-     * nor that of a room opening (HAS-546) the window or the door, so its title goes before it; every other sentence
-     * names its subject.
+     * nor that of a room opening (HAS-546) the window or the door, nor that of the driveway gate (HAS-551) the gate, so
+     * its title goes before it; every other sentence names its subject.
      */
     static String of(final HouseholdNotification notification, final HouseholdMessage message) {
         return HouseholdMessages.isGarageGate(notification) || HouseholdMessages.isFire(notification)
             || HouseholdMessages.isLoadShedding(notification) || HouseholdMessages.isRoomOpening(notification)
+            || HouseholdMessages.isDrivewayGate(notification)
             ? titled(message)
             : of(message);
     }

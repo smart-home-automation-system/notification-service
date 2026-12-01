@@ -105,7 +105,7 @@ class HouseholdMessagesTest {
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
         "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "ROOM_OPENING_OPEN_COLD",
-        "ROOM_OPENING_CLOSED"},
+        "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Dishwasher", event, 1));
@@ -120,7 +120,7 @@ class HouseholdMessagesTest {
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
         "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "ROOM_OPENING_OPEN_COLD",
-        "ROOM_OPENING_CLOSED"},
+        "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event_of_another_device(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Coffee machine", event, 1));
@@ -239,6 +239,41 @@ class HouseholdMessagesTest {
         assertThat(HouseholdMessages.of(open).text()).isEqualTo("Otwarta od 30 min.");
         assertThat(HouseholdMessages.of(closed).text()).isEqualTo("Zamknięta po 42 min.");
         assertThat(HouseholdMessages.of(cold).footer()).isEqualTo("24.10.2026 19:05");
+    }
+
+    //HAS-551: the driveway gate left open, on the intercom channel as "Brama wjazdowa" - never its registry name; the
+    //words are the owner's call on a real message
+    @Test
+    void should_word_the_driveway_gate_left_open() {
+        final HouseholdNotification open = driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0, 30);
+        final HouseholdNotification repeat = driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 2, 75);
+        final HouseholdNotification closed = driveway(HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0, 42);
+
+        assertThat(HouseholdMessages.of(open).title()).isEqualTo("Brama wjazdowa");
+        assertThat(HouseholdMessages.of(open).text()).isEqualTo("Otwarta od 30 min - zamknij ją.");
+        assertThat(HouseholdMessages.of(repeat).text()).isEqualTo("Otwarta od 1 h 15 min - zamknij ją. (przypomnienie 2)");
+        assertThat(HouseholdMessages.of(closed).title()).isEqualTo("Brama wjazdowa");
+        assertThat(HouseholdMessages.of(closed).text()).isEqualTo("Zamknięta po 42 min.");
+        assertThat(HouseholdMessages.of(open).footer()).isEqualTo("24.10.2026 19:05");
+        assertThat(HouseholdMessages.of(notification("Driveway gate", HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0)).text())
+            .isEqualTo("Otwarta - zamknij ją.");
+        assertThat(HouseholdMessages.of(notification(null, HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0)).text())
+            .isEqualTo("Zamknięta.");
+    }
+
+    //the alarm in red, the end in green; on the intercom channel; texted only the first message of the alarm
+    @Test
+    void should_colour_and_text_the_driveway_gate_as_a_garage_alarm() {
+        assertThat(HouseholdMessages.of(driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0, 30)).color())
+            .isEqualTo(HouseholdMessages.DRIVEWAY_ALARM_COLOR);
+        assertThat(HouseholdMessages.of(driveway(HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0, 30)).color())
+            .isEqualTo(HouseholdMessages.DRIVEWAY_CLOSED_COLOR);
+        assertThat(HouseholdMessages.isIntercom(driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0, 30))).isTrue();
+        assertThat(HouseholdMessages.isIntercom(driveway(HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0, 30))).isTrue();
+        assertThat(HouseholdMessages.isGarageGate(driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0, 30))).isFalse();
+        assertThat(HouseholdMessages.isTexted(driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0, 30))).isTrue();
+        assertThat(HouseholdMessages.isTexted(driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 1, 45))).isFalse();
+        assertThat(HouseholdMessages.isTexted(driveway(HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0, 30))).isFalse();
     }
 
     //a repeat says its number, an hour is an hour, and what the payload leaves out is left out of the words
@@ -487,6 +522,10 @@ class HouseholdMessagesTest {
 
     private static HouseholdNotification garage(final HouseholdEvent event, final int reminder, final int openMinutes) {
         return notification("Kate", event, reminder).openSince(AT.minusMinutes(openMinutes));
+    }
+
+    private static HouseholdNotification driveway(final HouseholdEvent event, final int reminder, final int openMinutes) {
+        return notification("Driveway gate", event, reminder).openSince(AT.minusMinutes(openMinutes));
     }
 
     private static HouseholdNotification smog(final HouseholdEvent event, final Integer pm10, final Integer pm25) {

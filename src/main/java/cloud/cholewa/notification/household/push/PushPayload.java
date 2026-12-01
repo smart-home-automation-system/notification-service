@@ -37,6 +37,8 @@ final class PushPayload {
             //a repeat of an alarm or the warning of the same garage gate replaces the one before it (HAS-472)
             case GARAGE_GATE_OPEN_COLD, GARAGE_GATE_OPEN_EMPTY_HOUSE, GARAGE_GATE_OPEN_LONG, GARAGE_GATE_CLOSED ->
                 "garage-gate-";
+            //a repeat of the alarm of the driveway gate replaces the one before it (HAS-551)
+            case DRIVEWAY_GATE_OPEN_LONG, DRIVEWAY_GATE_CLOSED -> "driveway-gate-";
             case APPLIANCE_FINISHED, APPLIANCE_REMINDER, APPLIANCE_ACKNOWLEDGED -> "appliance-";
             //the end of a fire alarm replaces the alarm of the same detector (HAS-462)
             case FIRE_ALARM, FIRE_ALARM_OVER -> "fire-";

@@ -121,6 +121,22 @@ class SmsRecipientsTest {
         verifyNoInteractions(present);
     }
 
+    // HAS-551: the alarm of the driveway gate goes to the members named for a garage alarm, at home or not, switched on
+    // with a phone - presence-service is not asked, and the room opening list is not used; the end goes to who is at home
+    // (it is never texted - HouseholdMessages.isTexted)
+    @Test
+    void should_text_the_driveway_gate_alarm_to_the_members_named_for_a_garage_alarm_at_home_or_not() {
+        final PresentMembersClient present = mock(PresentMembersClient.class);
+        final HouseholdRegistryClient registry = mock(HouseholdRegistryClient.class);
+        when(registry.members()).thenReturn(Mono.just(REGISTRY));
+        final SmsRecipients sut = new SmsRecipients(present, registry, List.of("DALEKO ", "ewa", "Bez"), List.of("Jan"));
+
+        sut.of(notification(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG)).as(StepVerifier::create)
+            .assertNext(found -> assertThat(found).extracting(SmsRecipients.Recipient::name).containsExactly("Daleko"))
+            .verifyComplete();
+        verifyNoInteractions(present);
+    }
+
     // none named is nobody to text, never the members at home instead
     @Test
     void should_text_nobody_of_a_room_opening_alarm_when_none_is_named() {
