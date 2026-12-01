@@ -46,7 +46,8 @@ import java.util.List;
  * texted, so with {@code sms=true} it is refused. {@code event=room opening open cold} and {@code room opening closed}
  * (HAS-546) are a sample alarm and its end of the door of sanctum, open for 15 and 42 minutes - the alarm with {@code
  * sms=true} texted to the administrators alone, never to the members named for it as the real alarm is; the end is never
- * texted.
+ * texted. {@code event=driveway} (HAS-551) is a sample alarm of the driveway gate open for 30 minutes, posted to the
+ * intercom channel - with {@code sms=true} refused, as every sample of that channel.
  */
 @RestController
 @RequiredArgsConstructor
@@ -56,6 +57,7 @@ public class DiscordBotController {
     static final String SMOG_SAMPLE = "smog";
     static final String DOORBELL_SAMPLE = "doorbell";
     static final String GARAGE_SAMPLE = "garage";
+    static final String DRIVEWAY_SAMPLE = "driveway";
     //the values of the two events themselves: the sample gives them a detector and a room
     static final String FIRE_SAMPLE = "fire alarm";
     static final String FIRE_OVER_SAMPLE = "fire alarm over";
@@ -140,6 +142,7 @@ public class DiscordBotController {
             case SMOG_SAMPLE -> smogSample(subject);
             case DOORBELL_SAMPLE -> doorbellSample(subject);
             case GARAGE_SAMPLE -> garageSample(subject);
+            case DRIVEWAY_SAMPLE -> drivewaySample(subject);
             case FIRE_SAMPLE -> fireSample(HouseholdEvent.FIRE_ALARM, subject);
             case FIRE_OVER_SAMPLE -> fireSample(HouseholdEvent.FIRE_ALARM_OVER, subject);
             case LOAD_SHEDDING_STARTED_SAMPLE -> loadSheddingSample(HouseholdEvent.LOAD_SHEDDING_STARTED, subject,
@@ -206,6 +209,19 @@ public class DiscordBotController {
             .reminder(0)
             .openSince(now.minusMinutes(15))
             .temperature(7.5)
+            .build();
+    }
+
+    //a sample alarm of the driveway gate (HAS-551): open for 30 minutes
+    private static HouseholdNotification drivewaySample(final String subject) {
+        final LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        return HouseholdNotification.builder()
+            .event(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG)
+            .subject(subject == null ? "Driveway gate" : subject)
+            .deviceId(1L)
+            .occurredAt(now)
+            .reminder(0)
+            .openSince(now.minusMinutes(30))
             .build();
     }
 

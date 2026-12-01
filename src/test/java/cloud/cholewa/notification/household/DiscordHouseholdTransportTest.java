@@ -126,6 +126,35 @@ class DiscordHouseholdTransportTest {
         verifyNoInteractions(smsRecipients);
     }
 
+    //HAS-551: the first message of the driveway gate alarm names the members texted for it; a repeat and the end are never
+    //texted, so they go as they are and nobody is asked
+    @Test
+    void should_name_in_the_footer_only_the_members_texted_the_first_driveway_gate_alarm() {
+        final HouseholdNotification open = driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0);
+        final HouseholdNotification repeat = driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 1);
+        final HouseholdNotification closed = driveway(HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0);
+        final SmsRecipients sms = mock(SmsRecipients.class);
+        when(smsRecipients.getIfAvailable()).thenReturn(sms);
+        when(sms.of(open)).thenReturn(Mono.just(List.of(new SmsRecipients.Recipient("Jan", "+48500000002"))));
+        when(discordBotService.sendHouseholdMessage(any(), any())).thenReturn(Mono.empty());
+
+        sut.deliver(open, HouseholdMessages.of(open)).as(StepVerifier::create).verifyComplete();
+        sut.deliver(repeat, HouseholdMessages.of(repeat)).as(StepVerifier::create).verifyComplete();
+        sut.deliver(closed, HouseholdMessages.of(closed)).as(StepVerifier::create).verifyComplete();
+
+        verify(discordBotService).sendHouseholdMessage(open, HouseholdMessages.of(open).withFooter("SMS: Jan"));
+        verify(discordBotService).sendHouseholdMessage(repeat, HouseholdMessages.of(repeat));
+        verify(discordBotService).sendHouseholdMessage(closed, HouseholdMessages.of(closed));
+        verify(sms, times(1)).of(any());
+    }
+
+    private static HouseholdNotification driveway(final HouseholdEvent event, final int reminder) {
+        return HouseholdNotification.builder()
+            .event(event).subject("Driveway gate").deviceId(147L)
+            .occurredAt(LocalDateTime.of(2026, 12, 1, 19, 15)).reminder(reminder)
+            .openSince(LocalDateTime.of(2026, 12, 1, 19, 0)).build();
+    }
+
     // the message never waits for the read nor fails because of it
     @Test
     void should_leave_the_footer_as_it_is_when_nobody_is_texted_or_the_read_fails() {

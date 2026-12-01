@@ -28,7 +28,8 @@ import java.util.stream.Collectors;
  * such alarm - a rare message, never cached.
  * <p>
  * **The alarm of a room opening left open in the cold goes the same way** (HAS-546, {@code
- * household.room-opening.sms-members}): to the members named for it, at home or not.
+ * household.room-opening.sms-members}): to the members named for it, at home or not. The alarm of the driveway gate
+ * left open goes to the members named for a garage alarm (HAS-551, owner 2026-11-28).
  * <p>
  * **A fire alarm goes to every member switched on with a phone** (HAS-462), at home or not - read the same way, for
  * each message, never cached.
@@ -65,7 +66,8 @@ public class SmsRecipients {
 
     /**
      * Who the SMS of this message goes to: every member with a phone for a fire alarm, the members named for a garage
-     * alarm or a room opening alarm (HAS-546), the members at home otherwise.
+     * alarm or the alarm of the driveway gate (HAS-551), the members named for a room opening alarm (HAS-546), the
+     * members at home otherwise.
      */
     public Mono<List<Recipient>> of(final HouseholdNotification notification) {
         return Mono.just(notification)
@@ -83,9 +85,10 @@ public class SmsRecipients {
         return registry.members().map(SmsRecipients::everybodyOf);
     }
 
-    //the members the manifest names for an alarm: of a garage gate (HAS-472), of a room opening (HAS-546)
+    //the members the manifest names for an alarm: of a garage gate (HAS-472) and of the driveway gate (HAS-551), of a
+    //room opening (HAS-546)
     private Optional<Set<String>> namedFor(final HouseholdNotification notification) {
-        if (HouseholdMessages.isGarageAlarm(notification)) {
+        if (HouseholdMessages.isGarageAlarm(notification) || HouseholdMessages.isDrivewayGateAlarm(notification)) {
             return Optional.of(garageMembers);
         }
         return HouseholdMessages.isRoomOpeningAlarm(notification) ? Optional.of(roomOpeningMembers) : Optional.empty();

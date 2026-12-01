@@ -44,6 +44,9 @@ import java.util.List;
  * <p>
  * A room opening left open in the cold (HAS-546) goes, like a garage gate, to every switched-on member at home or not;
  * its end ({@code room opening closed}) is never pushed.
+ * <p>
+ * The driveway gate left open (HAS-551) goes, like a garage gate, to every switched-on member at home or not; its end
+ * ({@code driveway gate closed}) is never pushed.
  */
 @Slf4j
 class WebPushHouseholdTransport implements HouseholdTransport {
@@ -83,7 +86,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
     public boolean carries(final HouseholdNotification notification) {
         return notification.getEvent() != HouseholdEvent.GATE_OPENED
             && notification.getEvent() != HouseholdEvent.GARAGE_GATE_CLOSED
-            && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED;
+            && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED
+            && notification.getEvent() != HouseholdEvent.DRIVEWAY_GATE_CLOSED;
     }
 
     @Override
@@ -101,8 +105,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
             .flatMap(found -> send(found, notification, message));
     }
 
-    //the doorbell, a garage gate left open, a fire alarm and a room opening left open in the cold: everybody switched on in
-    //the registry; every other event: who is at home
+    //the doorbell, a garage gate left open, a fire alarm, a room opening left open in the cold and the driveway gate left
+    //open: everybody switched on in the registry; every other event: who is at home
     private Mono<List<String>> recipientsOf(final HouseholdNotification notification) {
         return Mono.just(notification)
             .filter(WebPushHouseholdTransport::toEverybody)
@@ -118,7 +122,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
         return notification.getEvent() == HouseholdEvent.DOORBELL_RINGING
             || HouseholdMessages.isGarageGate(notification)
             || HouseholdMessages.isFire(notification)
-            || HouseholdMessages.isRoomOpeningAlarm(notification);
+            || HouseholdMessages.isRoomOpeningAlarm(notification)
+            || HouseholdMessages.isDrivewayGateAlarm(notification);
     }
 
     private Mono<Void> send(

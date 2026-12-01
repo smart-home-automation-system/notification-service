@@ -38,7 +38,7 @@ review.
   household test message to the household channel (Discord only; with `sms=true` also an SMS to the
   administrators, HAS-275; on the alert call too since HAS-335). It is deliberately **not**
   routed by `api-gateway-service`.
-- Uses libraries: `smart-home-sdk` 1.28.0 (the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
+- Uses libraries: `smart-home-sdk` 1.29.0 (the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
   `cholewa-commons` (2.0.0 since HAS-498 - with Spring Boot 4.2.0 and `spring-boot-starter-rabbitmq` in place of `spring-boot-starter-amqp`; 1.14.0 since HAS-430; 1.13.0 since HAS-335; 1.12.0 since HAS-276; 1.11.0 since HAS-274). The `WebClient`s of the push
   transport are built from the injected builder, so the Logbook filter of the library logs them
   with the `traceId` - there is no own `LogbookClientHandler`, and none may be added (every call
@@ -239,6 +239,17 @@ review.
     switched-on member at home or not (`toEverybody`), the end never (`carries`); tag `room-opening-<deviceId>`. Smoke
     test `event=room opening open cold` / `room opening closed` (the `Door` of sanctum), `sms=true` to the
     administrators alone, refused for the end. Must run before heating-service publishes.
+  - **The driveway gate left open** (HAS-551, `driveway gate open long` / `driveway gate closed` of smart-home-sdk 1.29.0,
+    published by gate-service - HAS-552..554; epic HAS-548): on the intercom channel (`isIntercom` covers them,
+    `isDrivewayGate` tells them - never a garage gate), title `Brama wjazdowa` - never the registry name of the gate (there
+    is one driveway gate); the alarm `Otwarta od <time> - zamknij ją.` with the repeat number in red, the end `Zamknięta
+    po <time>.` in green, how long open from `openSince`. **Texted as a garage alarm** (owner 2026-11-28): only the first
+    message of the alarm (`reminder` 0) to the members of `household.garage.sms-members` - the same list, no property of
+    its own -, at home or not (`SmsRecipients.namedFor`), the title first; a repeat and the end never. **Pushed**: the
+    alarm to every switched-on member at home or not (`toEverybody`), the end never (`carries`); tag
+    `driveway-gate-<deviceId>`, a repeat replaces the one before; opens the page of `acknowledgePath`. Smoke test
+    `event=driveway` (Discord only, refused with `sms=true` as every intercom sample). Must run before gate-service
+    publishes.
   - **Every transport is tried, all at once, and a failed one fails nothing else**
     (`HouseholdDispatcher`, `flatMap`): logged at ERROR with the transport named. At once and not
     in series: Discord retrying for over a minute must not hold back the SMS and the push. The

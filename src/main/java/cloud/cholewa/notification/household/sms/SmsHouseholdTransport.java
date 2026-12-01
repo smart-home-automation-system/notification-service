@@ -32,6 +32,9 @@ import java.util.List;
  * <p>
  * Of a room opening left open in the cold (HAS-546) only the first message of the alarm, to the members named for it at
  * home or not, its title first; a repeat and the end never.
+ * <p>
+ * Of the driveway gate left open (HAS-551) only the first message of the alarm, to the members named for a garage alarm
+ * at home or not, its title first; a repeat and the end never.
  */
 @Slf4j
 class SmsHouseholdTransport implements HouseholdTransport {
@@ -72,7 +75,7 @@ class SmsHouseholdTransport implements HouseholdTransport {
                 notification.getEvent(), notification.getSubject());
             return;
         }
-        if (HouseholdMessages.isGarageAlarm(notification)) {
+        if (HouseholdMessages.isGarageAlarm(notification) || HouseholdMessages.isDrivewayGateAlarm(notification)) {
             log.warn("None of household.garage.sms-members is switched on with a phone: no SMS for [{}] of [{}]",
                 notification.getEvent(), notification.getSubject());
             return;

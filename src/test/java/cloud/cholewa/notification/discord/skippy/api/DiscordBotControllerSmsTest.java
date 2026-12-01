@@ -181,6 +181,24 @@ class DiscordBotControllerSmsTest {
         verify(smsSmoke).sendToAdministrators(event.getAllValues().get(0), posted.getAllValues().get(0));
     }
 
+    //HAS-551: event=driveway is a sample alarm of the driveway gate on the intercom channel - Discord only, so with
+    //sms=true it is refused like every intercom event
+    @Test
+    void should_post_a_driveway_sample_and_never_text_it() {
+        when(discordBotService.sendHouseholdMessage(any(), any())).thenReturn(Mono.empty());
+
+        webTestClient.get().uri("/skippy?category=household&event=driveway").exchange().expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=driveway&sms=true").exchange().expectStatus().isBadRequest();
+
+        final ArgumentCaptor<HouseholdNotification> event = ArgumentCaptor.forClass(HouseholdNotification.class);
+        final ArgumentCaptor<HouseholdMessage> posted = ArgumentCaptor.forClass(HouseholdMessage.class);
+        verify(discordBotService).sendHouseholdMessage(event.capture(), posted.capture());
+        assertThat(event.getValue().getEvent()).isEqualTo(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG);
+        assertThat(posted.getValue().title()).isEqualTo("Brama wjazdowa");
+        assertThat(posted.getValue().text()).isEqualTo("Otwarta od 30 min - zamknij ją.");
+        verifyNoInteractions(smsSmoke);
+    }
+
     //HAS-472: event=garage is a sample cold alarm of a garage gate on the intercom channel - Discord only, so with
     //sms=true it is refused like every intercom event
     @Test

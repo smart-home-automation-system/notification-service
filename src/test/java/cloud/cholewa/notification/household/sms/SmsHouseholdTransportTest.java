@@ -159,6 +159,41 @@ class SmsHouseholdTransportTest {
         verifyNoInteractions(client);
     }
 
+    //HAS-551: of the driveway gate only the first message of the alarm, to the members named for a garage alarm, the
+    //title first; a repeat and the end never
+    @Test
+    void should_text_only_the_first_message_of_the_driveway_gate_alarm_with_its_title() {
+        final HouseholdNotification open = driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0);
+        when(recipients.of(open)).thenReturn(Mono.just(List.of(JAN)));
+        when(client.send(eq("Jan"), anyString(), anyString())).thenReturn(Mono.just(true));
+
+        assertThat(sut.carries(open)).isTrue();
+        assertThat(sut.carries(driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 1))).isFalse();
+        assertThat(sut.carries(driveway(HouseholdEvent.DRIVEWAY_GATE_CLOSED, 0))).isFalse();
+
+        sut.deliver(open, HouseholdMessages.of(open)).as(StepVerifier::create).verifyComplete();
+
+        verify(client).send("Jan", "+48500000002", "Brama wjazdowa: Otwarta od 15 min - zamknij ją.");
+    }
+
+    //nobody named for it is a setting to fix - no failure, Discord has the message
+    @Test
+    void should_text_nobody_when_none_is_named_for_the_driveway_gate_alarm() {
+        final HouseholdNotification open = driveway(HouseholdEvent.DRIVEWAY_GATE_OPEN_LONG, 0);
+        when(recipients.of(open)).thenReturn(Mono.just(List.of()));
+
+        sut.deliver(open, HouseholdMessages.of(open)).as(StepVerifier::create).verifyComplete();
+
+        verifyNoInteractions(client);
+    }
+
+    private static HouseholdNotification driveway(final HouseholdEvent event, final int reminder) {
+        return HouseholdNotification.builder()
+            .event(event).subject("Driveway gate").deviceId(147L)
+            .occurredAt(LocalDateTime.of(2026, 12, 1, 19, 15)).reminder(reminder)
+            .openSince(LocalDateTime.of(2026, 12, 1, 19, 0)).build();
+    }
+
     private static HouseholdNotification roomOpening(final HouseholdEvent event, final int reminder) {
         return HouseholdNotification.builder()
             .event(event).subject("Door").deviceId(162L).room(RoomName.SANCTUM)
