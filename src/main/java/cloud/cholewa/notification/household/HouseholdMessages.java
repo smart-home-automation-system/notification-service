@@ -50,7 +50,8 @@ import java.util.Optional;
  * <p>Load shedding while the grid is lost (HAS-522, smart-home-sdk 1.27.0, published by energy-service - HAS-525): the
  * subject is the inverter, so the title says what it is - "Praca na baterii", "Prąd z sieci wrócił"; the loads of
  * {@code devices} after a colon, as energy-service names them. The start in orange, a load still at work in amber, the
- * end in green.
+ * end in green. A load cut once its work finished (HAS-566, smart-home-sdk 1.30.0) is told on Discord alone - never
+ * texted, never pushed - in blue: nobody has to do anything.
  *
  * <p>A room opening left open in the cold (HAS-546, smart-home-sdk 1.28.0, published by heating-service - HAS-547): an
  * opening sensor of a room - a window or a door, first the door of sanctum - open while it is cold outside. Told on the
@@ -96,6 +97,8 @@ public final class HouseholdMessages {
     static final int LOAD_SHEDDING_STARTED_COLOR = 0xE67E22;
     static final int LOAD_SHEDDING_DEVICE_RUNNING_COLOR = 0xF39C12;
     static final int LOAD_SHEDDING_OVER_COLOR = 0x2ECC71;
+    //a load cut after its work (HAS-566): nothing to do, only what happened
+    static final int LOAD_SHEDDING_DEVICE_CUT_COLOR = 0x3498DB;
     static final String LOAD_SHEDDING_TITLE = "Praca na baterii";
     static final String LOAD_SHEDDING_OVER_TITLE = "Prąd z sieci wrócił";
     //a room opening left open in the cold (HAS-546): the alarm asks somebody to close it, closed is done
@@ -177,7 +180,7 @@ public final class HouseholdMessages {
             case DOORBELL_RINGING, GATE_OPENED, GARAGE_GATE_OPEN_COLD, GARAGE_GATE_OPEN_EMPTY_HOUSE, GARAGE_GATE_OPEN_LONG,
                  GARAGE_GATE_CLOSED, DRIVEWAY_GATE_OPEN_LONG, DRIVEWAY_GATE_CLOSED -> intercom(notification, footer);
             case FIRE_ALARM, FIRE_ALARM_OVER -> fire(notification, footer);
-            case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER ->
+            case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER, LOAD_SHEDDING_DEVICE_CUT ->
                 loadShedding(notification, footer);
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
         };
@@ -235,7 +238,7 @@ public final class HouseholdMessages {
             case DOORBELL_RINGING, GATE_OPENED, GARAGE_GATE_OPEN_COLD, GARAGE_GATE_OPEN_EMPTY_HOUSE, GARAGE_GATE_OPEN_LONG,
                  GARAGE_GATE_CLOSED, DRIVEWAY_GATE_OPEN_LONG, DRIVEWAY_GATE_CLOSED -> intercom(notification, footer);
             case FIRE_ALARM, FIRE_ALARM_OVER -> fire(notification, footer);
-            case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER ->
+            case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER, LOAD_SHEDDING_DEVICE_CUT ->
                 loadShedding(notification, footer);
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
         };
@@ -245,7 +248,8 @@ public final class HouseholdMessages {
     public static boolean isLoadShedding(final HouseholdNotification notification) {
         return notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_STARTED
             || notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_DEVICE_RUNNING
-            || notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_OVER;
+            || notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_OVER
+            || notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT;
     }
 
     //the loads after a colon (HAS-522): names of the plugs of energy-service as they come, so no case and no gender to
@@ -259,6 +263,8 @@ public final class HouseholdMessages {
             case LOAD_SHEDDING_OVER -> new HouseholdMessage(LOAD_SHEDDING_OVER_TITLE,
                 devices.isEmpty() ? "Urządzenia znów włączone." : "Urządzenia znów włączone: " + named + ".",
                 footer, LOAD_SHEDDING_OVER_COLOR);
+            case LOAD_SHEDDING_DEVICE_CUT -> new HouseholdMessage(LOAD_SHEDDING_TITLE, cutAfterWork(named),
+                footer, LOAD_SHEDDING_DEVICE_CUT_COLOR);
             default -> new HouseholdMessage(LOAD_SHEDDING_TITLE, "Brak prądu z sieci - dom działa na baterii."
                 + " Nie używaj płyty indukcyjnej ani piekarnika."
                 + (devices.isEmpty() ? "" : " Wyłączone: " + named + "."), footer, LOAD_SHEDDING_STARTED_COLOR);
@@ -273,6 +279,14 @@ public final class HouseholdMessages {
         }
         final String device = devices.isEmpty() ? "urządzenie" : devices.getFirst();
         return "Wciąż pracuje: " + device + ". Zatrzymaj je, jeśli możesz - zostanie wyłączone, gdy skończy pracę.";
+    }
+
+    //the loads cut once their work finished (HAS-566): "wyłączone" fits one load and more, so only a message without
+    //names needs words of its own
+    private static String cutAfterWork(final String named) {
+        return named.isEmpty()
+            ? "Urządzenie wyłączone po zakończeniu pracy."
+            : "Wyłączone po zakończeniu pracy: " + named + ".";
     }
 
     //a blank name is left out - the SDK bounds a name from 1 character, and a space is one
@@ -322,10 +336,10 @@ public final class HouseholdMessages {
      * gate only the first message of an alarm (HAS-472, owner 2026-11-18 - the warning, a repeat and the end never) -
      * and that one to the members named for it, at home or not. Both events of a fire alarm are texted, to every member
      * with a phone at home or not (HAS-462). Of load shedding (HAS-522) the start and a load still at work, to the
-     * members at home - the end never. Of a room opening left open in the cold (HAS-546) only the first message of the
-     * alarm, to the members named for it at home or not - a repeat and the end never. Of the driveway gate left open
-     * (HAS-551, owner 2026-11-28 - as a garage alarm) only the first message of the alarm, to the members named for a
-     * garage alarm at home or not - a repeat and the end never.
+     * members at home - the end and a load cut after its work (HAS-566) never. Of a room opening left open in the cold
+     * (HAS-546) only the first message of the alarm, to the members named for it at home or not - a repeat and the end
+     * never. Of the driveway gate left open (HAS-551, owner 2026-11-28 - as a garage alarm) only the first message of
+     * the alarm, to the members named for a garage alarm at home or not - a repeat and the end never.
      */
     public static boolean isTexted(final HouseholdNotification notification) {
         if (isGarageAlarm(notification) || isRoomOpeningAlarm(notification) || isDrivewayGateAlarm(notification)) {
@@ -333,6 +347,7 @@ public final class HouseholdMessages {
         }
         return !isSmog(notification) && !isIntercom(notification)
             && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_OVER
+            && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT
             && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED;
     }
 

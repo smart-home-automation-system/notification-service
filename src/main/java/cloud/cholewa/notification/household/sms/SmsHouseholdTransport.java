@@ -28,7 +28,7 @@ import java.util.List;
  * Both events of a fire alarm (HAS-462) go to every member switched on with a phone, at home or not.
  * <p>
  * Of load shedding (HAS-522) the start and a load still at work go to the members at home, their title first; the end
- * is never texted.
+ * is never texted, nor a load cut after its work (HAS-566, owner 2026-11-30: Discord only).
  * <p>
  * Of a room opening left open in the cold (HAS-546) only the first message of the alarm, to the members named for it at
  * home or not, its title first; a repeat and the end never.

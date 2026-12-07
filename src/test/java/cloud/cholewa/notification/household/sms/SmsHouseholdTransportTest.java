@@ -124,6 +124,8 @@ class SmsHouseholdTransportTest {
         assertThat(sut.carries(started)).isTrue();
         assertThat(sut.carries(loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_RUNNING))).isTrue();
         assertThat(sut.carries(loadShedding(HouseholdEvent.LOAD_SHEDDING_OVER))).isFalse();
+        //HAS-566: a load cut after its work is Discord only, whoever is at home
+        assertThat(sut.carries(loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT))).isFalse();
 
         sut.deliver(started, HouseholdMessages.of(started)).as(StepVerifier::create).verifyComplete();
 

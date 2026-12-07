@@ -43,7 +43,9 @@ final class PushPayload {
             //the end of a fire alarm replaces the alarm of the same detector (HAS-462)
             case FIRE_ALARM, FIRE_ALARM_OVER -> "fire-";
             //one notification of load shedding on the phone (HAS-522): a load still at work and the end replace the start
-            case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER -> "load-shedding-";
+            //a load cut after its work (HAS-566) is never pushed - named for the switch to be exhaustive
+            case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER, LOAD_SHEDDING_DEVICE_CUT ->
+                "load-shedding-";
             //a repeat of the alarm of the same sensor replaces the one before it (HAS-546)
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> "room-opening-";
         };
