@@ -38,7 +38,7 @@ review.
   household test message to the household channel (Discord only; with `sms=true` also an SMS to the
   administrators, HAS-275; on the alert call too since HAS-335). It is deliberately **not**
   routed by `api-gateway-service`.
-- Uses libraries: `smart-home-sdk` 1.29.0 (the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
+- Uses libraries: `smart-home-sdk` 1.30.0 (`load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
   `cholewa-commons` (2.0.0 since HAS-498 - with Spring Boot 4.2.0 and `spring-boot-starter-rabbitmq` in place of `spring-boot-starter-amqp`; 1.14.0 since HAS-430; 1.13.0 since HAS-335; 1.12.0 since HAS-276; 1.11.0 since HAS-274). The `WebClient`s of the push
   transport are built from the injected builder, so the Logbook filter of the library logs them
   with the `traceId` - there is no own `LogbookClientHandler`, and none may be added (every call
@@ -222,7 +222,13 @@ review.
     (`isQuiet`). **The SMS text is one rule** (`SmsText.of(notification, message)`): the transport and the smoke test
     (`SmsSmoke`) put the title first for a garage gate, a fire alarm and load shedding, so the smoke test texts what a real
     message sends; the smoke test refuses `sms=true` for whatever `isTexted` refuses and for the intercom channel.
-    Smoke test `event=load shedding started` / `device running` / `over` (the `SOLAX` with sample loads). Must run
+    Smoke test `event=load shedding started` / `device running` / `over` (the `SOLAX` with sample loads). **A load cut
+    after its work** (HAS-566, `load shedding device cut` of smart-home-sdk 1.30.0 - a load named in a `device running`
+    message, cut once its work finished; `devices` the loads of one pass, `reminder` 0): title `Praca na baterii`,
+    `Wyłączone po zakończeniu pracy: <loads>.` ("wyłączone" fits one load and more; none named `Urządzenie wyłączone po
+    zakończeniu pracy.`), blue - nobody has to act. **Discord only** (owner 2026-11-30): never texted (`isTexted`), never
+    pushed (`carries`), whoever is at home, so its footer names nobody; smoke test `event=load shedding device cut`
+    (the dishwasher), `sms=true` refused. Must run
     before energy-service publishes: an event this version does not know fails the payload of that message alone (an
     ERROR), never another one.
   - **A room opening left open in the cold** (HAS-546, `room opening open cold` / `room opening closed` of

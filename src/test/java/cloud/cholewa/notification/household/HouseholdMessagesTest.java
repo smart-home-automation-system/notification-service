@@ -104,8 +104,8 @@ class HouseholdMessagesTest {
     @ParameterizedTest
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
-        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "ROOM_OPENING_OPEN_COLD",
-        "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
+        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "LOAD_SHEDDING_DEVICE_CUT",
+        "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Dishwasher", event, 1));
@@ -119,8 +119,8 @@ class HouseholdMessagesTest {
     @ParameterizedTest
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
-        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "ROOM_OPENING_OPEN_COLD",
-        "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
+        "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "LOAD_SHEDDING_DEVICE_CUT",
+        "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event_of_another_device(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Coffee machine", event, 1));
@@ -427,6 +427,24 @@ class HouseholdMessagesTest {
             .isEqualTo("Urządzenia znów włączone.");
     }
 
+    //HAS-566: the loads cut once their work finished - "wyłączone" fits one load and more; the owner's call on a real
+    //message
+    @Test
+    void should_say_which_loads_were_cut_after_their_work() {
+        final HouseholdMessage one = HouseholdMessages.of(
+            loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT, List.of("Zmywarka")));
+
+        assertThat(one.title()).isEqualTo("Praca na baterii");
+        assertThat(one.text()).isEqualTo("Wyłączone po zakończeniu pracy: Zmywarka.");
+        assertThat(one.color()).isEqualTo(HouseholdMessages.LOAD_SHEDDING_DEVICE_CUT_COLOR);
+        assertThat(one.footer()).isEqualTo("24.10.2026 19:05");
+        assertThat(HouseholdMessages.of(
+            loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT, List.of("Zmywarka", "Pralka"))).text())
+            .isEqualTo("Wyłączone po zakończeniu pracy: Zmywarka, Pralka.");
+        assertThat(HouseholdMessages.of(loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT, List.of(" "))).text())
+            .isEqualTo("Urządzenie wyłączone po zakończeniu pracy.");
+    }
+
     //a blank name says nothing, so it is left out rather than shown as an empty place in the list
     @Test
     void should_leave_out_a_blank_load() {
@@ -443,12 +461,17 @@ class HouseholdMessagesTest {
         assertThat(HouseholdMessages.of(started).title()).isEqualTo("Praca na baterii");
     }
 
-    //the start and a load still at work texted, the end never; on the household channel, not the intercom
+    //the start and a load still at work texted, the end and a load cut after its work (HAS-566) never; on the household
+    //channel, not the intercom
     @Test
     void should_text_load_shedding_but_its_end() {
         assertThat(HouseholdMessages.isTexted(loadShedding(HouseholdEvent.LOAD_SHEDDING_STARTED, List.of()))).isTrue();
         assertThat(HouseholdMessages.isTexted(loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_RUNNING, List.of()))).isTrue();
         assertThat(HouseholdMessages.isTexted(loadShedding(HouseholdEvent.LOAD_SHEDDING_OVER, List.of()))).isFalse();
+        final HouseholdNotification cut = loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT, List.of());
+        assertThat(HouseholdMessages.isTexted(cut)).isFalse();
+        assertThat(HouseholdMessages.isIntercom(cut)).isFalse();
+        assertThat(HouseholdMessages.isLoadShedding(cut)).isTrue();
         assertThat(HouseholdMessages.isIntercom(loadShedding(HouseholdEvent.LOAD_SHEDDING_STARTED, List.of()))).isFalse();
         assertThat(HouseholdMessages.isLoadShedding(loadShedding(HouseholdEvent.LOAD_SHEDDING_OVER, List.of()))).isTrue();
         assertThat(HouseholdMessages.isLoadShedding(notification("Dryer", HouseholdEvent.APPLIANCE_FINISHED, 0))).isFalse();

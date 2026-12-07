@@ -148,6 +148,32 @@ class DiscordBotControllerTest {
             "Urządzenia znów włączone: Czajnik, Pralka, Zmywarka.");
     }
 
+    //HAS-566: the sample of a load cut after its work - the dishwasher of the SOLAX, on the household channel
+    @Test
+    void should_post_the_sample_of_a_load_cut_after_its_work() {
+        when(discordBotService.sendHouseholdMessage(any(), any())).thenReturn(Mono.empty());
+
+        webTestClient.get().uri("/skippy?category=household&event=load shedding device cut").exchange()
+            .expectStatus().isOk();
+
+        final ArgumentCaptor<HouseholdNotification> notification = ArgumentCaptor.forClass(HouseholdNotification.class);
+        final ArgumentCaptor<HouseholdMessage> sent = ArgumentCaptor.forClass(HouseholdMessage.class);
+        verify(discordBotService).sendHouseholdMessage(notification.capture(), sent.capture());
+        assertThat(notification.getValue().getEvent()).isEqualTo(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT);
+        assertThat(notification.getValue().getSubject()).isEqualTo("SOLAX");
+        assertThat(sent.getValue().title()).isEqualTo("Praca na baterii");
+        assertThat(sent.getValue().text()).isEqualTo("Wyłączone po zakończeniu pracy: Zmywarka.");
+    }
+
+    //a load cut after its work is never texted, so its sample is refused with sms=true
+    @Test
+    void should_refuse_to_text_a_load_cut_after_its_work() {
+        webTestClient.get().uri("/skippy?category=household&event=load shedding device cut&sms=true").exchange()
+            .expectStatus().isBadRequest();
+
+        verifyNoInteractions(discordBotService);
+    }
+
     //the end of load shedding is never texted, so its sample is refused with sms=true
     @Test
     void should_refuse_to_text_the_end_of_load_shedding() {

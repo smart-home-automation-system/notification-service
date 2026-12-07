@@ -40,7 +40,8 @@ import java.util.List;
  * replaces the alarm on the phones that showed it.
  * <p>
  * The three events of load shedding (HAS-522) go to the members at home - the house without the grid is where they are;
- * the end replaces the start silently.
+ * the end replaces the start silently. A load cut after its work (HAS-566, owner 2026-11-30: Discord only) is never
+ * pushed.
  * <p>
  * A room opening left open in the cold (HAS-546) goes, like a garage gate, to every switched-on member at home or not;
  * its end ({@code room opening closed}) is never pushed.
@@ -87,7 +88,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
         return notification.getEvent() != HouseholdEvent.GATE_OPENED
             && notification.getEvent() != HouseholdEvent.GARAGE_GATE_CLOSED
             && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED
-            && notification.getEvent() != HouseholdEvent.DRIVEWAY_GATE_CLOSED;
+            && notification.getEvent() != HouseholdEvent.DRIVEWAY_GATE_CLOSED
+            && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT;
     }
 
     @Override

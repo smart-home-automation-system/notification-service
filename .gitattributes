@@ -1,0 +1,5 @@
+# Line endings are LF everywhere - in the repository and in the working copy on Windows too (organization.md,
+# Conventions), never left to core.autocrlf of a machine.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

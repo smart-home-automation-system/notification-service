@@ -43,11 +43,12 @@ import java.util.List;
  * {@code sms=true} texted to the administrators alone, never to every member as the real alarm is.
  * {@code event=load shedding started}, {@code load shedding device running} and {@code load shedding over} (HAS-522) are
  * samples of the SOLAX inverter with two loads cut, one still at work and three switched back on; the end is never
- * texted, so with {@code sms=true} it is refused. {@code event=room opening open cold} and {@code room opening closed}
- * (HAS-546) are a sample alarm and its end of the door of sanctum, open for 15 and 42 minutes - the alarm with {@code
- * sms=true} texted to the administrators alone, never to the members named for it as the real alarm is; the end is never
- * texted. {@code event=driveway} (HAS-551) is a sample alarm of the driveway gate open for 30 minutes, posted to the
- * intercom channel - with {@code sms=true} refused, as every sample of that channel.
+ * texted, so with {@code sms=true} it is refused. {@code event=load shedding device cut} (HAS-566) is a sample of the
+ * dishwasher cut after its work - Discord only, with {@code sms=true} refused. {@code event=room opening open cold}
+ * and {@code room opening closed} (HAS-546) are a sample alarm and its end of the door of sanctum, open for 15 and 42
+ * minutes - the alarm with {@code sms=true} texted to the administrators alone, never to the members named for it as
+ * the real alarm is; the end is never texted. {@code event=driveway} (HAS-551) is a sample alarm of the driveway gate
+ * open for 30 minutes, posted to the intercom channel - with {@code sms=true} refused, as every sample of that channel.
  */
 @RestController
 @RequiredArgsConstructor
@@ -65,6 +66,8 @@ public class DiscordBotController {
     static final String LOAD_SHEDDING_STARTED_SAMPLE = "load shedding started";
     static final String LOAD_SHEDDING_DEVICE_RUNNING_SAMPLE = "load shedding device running";
     static final String LOAD_SHEDDING_OVER_SAMPLE = "load shedding over";
+    //a load cut after its work (HAS-566)
+    static final String LOAD_SHEDDING_DEVICE_CUT_SAMPLE = "load shedding device cut";
     //the values of the two events of a room opening (HAS-546): the sample gives them the door of sanctum
     static final String ROOM_OPENING_SAMPLE = "room opening open cold";
     static final String ROOM_OPENING_CLOSED_SAMPLE = "room opening closed";
@@ -151,6 +154,8 @@ public class DiscordBotController {
                 subject, List.of(DISHWASHER));
             case LOAD_SHEDDING_OVER_SAMPLE -> loadSheddingSample(HouseholdEvent.LOAD_SHEDDING_OVER, subject,
                 List.of("Czajnik", "Pralka", DISHWASHER));
+            case LOAD_SHEDDING_DEVICE_CUT_SAMPLE -> loadSheddingSample(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT, subject,
+                List.of(DISHWASHER));
             case ROOM_OPENING_SAMPLE -> roomOpeningSample(HouseholdEvent.ROOM_OPENING_OPEN_COLD, subject, 15, 7.5);
             case ROOM_OPENING_CLOSED_SAMPLE -> roomOpeningSample(HouseholdEvent.ROOM_OPENING_CLOSED, subject, 42, null);
             default -> testNotification(event, subject, reminder, member, source);

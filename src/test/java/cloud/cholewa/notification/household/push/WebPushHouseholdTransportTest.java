@@ -214,6 +214,13 @@ class WebPushHouseholdTransportTest {
         verifyNoInteractions(registry);
     }
 
+    //HAS-566: a load cut after its work is Discord only - never pushed, whoever is at home
+    @Test
+    void should_never_push_a_load_cut_after_its_work() {
+        assertThat(sut.carries(loadShedding(HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT))).isFalse();
+        verifyNoInteractions(presentMembers, registry, subscriptions, sender);
+    }
+
     private static HouseholdNotification loadShedding(final HouseholdEvent event) {
         return HouseholdNotification.builder().event(event).subject("SOLAX").deviceId(134L)
             .occurredAt(LocalDateTime.of(2026, 11, 28, 10, 0)).reminder(0).devices(List.of("Czajnik")).build();
