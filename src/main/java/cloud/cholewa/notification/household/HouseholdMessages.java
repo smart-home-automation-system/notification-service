@@ -62,6 +62,11 @@ import java.util.Optional;
  * <p>The driveway gate left open (HAS-551, smart-home-sdk 1.29.0, published by gate-service - HAS-552..554): told on the
  * intercom channel as "Brama wjazdowa" - never the registry name of the gate -, how long it stands open from {@code
  * openSince}, the number of a repeat. The one alarm (open long) in red, the end in green.
+ *
+ * <p>The sauna (HAS-590, smart-home-sdk 1.31.0, published by sauna-service): information, none an alarm, each told once a
+ * session - the stove lit, the cabin ready, the cabin not warming up. Told as "Sauna" whatever the subject, with the
+ * temperature of the cabin at the event in the decimal comma; a message without it is still worded. Lit in orange,
+ * ready in green, not warming up in amber. Never texted.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class HouseholdMessages {
@@ -106,6 +111,11 @@ public final class HouseholdMessages {
     static final int ROOM_OPENING_CLOSED_COLOR = 0x2ECC71;
     //a payload without its sensor: what an opening sensor of a room watches
     static final String ROOM_OPENING_TITLE = "Okno lub drzwi";
+    //the sauna (HAS-590): lit, ready to use, or asking somebody to look at the stove or the door
+    static final int SAUNA_STARTED_COLOR = 0xE67E22;
+    static final int SAUNA_READY_COLOR = 0x2ECC71;
+    static final int SAUNA_HEATING_STALLED_COLOR = 0xF39C12;
+    static final String SAUNA_TITLE = "Sauna";
     private static final Locale POLISH = Locale.forLanguageTag("pl");
     //the clock the publishers stamp occurredAt and openSince with
     private static final ZoneId HOUSE = ZoneId.of("Europe/Warsaw");
@@ -151,6 +161,9 @@ public final class HouseholdMessages {
         if (isRoomOpening(notification)) {
             return roomOpening(notification, footer);
         }
+        if (isSauna(notification)) {
+            return sauna(notification, footer);
+        }
         return polishNameOf(notification.getSubject())
             .map(name -> named(notification, name, footer))
             .orElseGet(() -> unnamed(notification, footer));
@@ -183,6 +196,7 @@ public final class HouseholdMessages {
             case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER, LOAD_SHEDDING_DEVICE_CUT ->
                 loadShedding(notification, footer);
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
+            case SAUNA_STARTED, SAUNA_READY, SAUNA_HEATING_STALLED -> sauna(notification, footer);
         };
     }
 
@@ -241,6 +255,7 @@ public final class HouseholdMessages {
             case LOAD_SHEDDING_STARTED, LOAD_SHEDDING_DEVICE_RUNNING, LOAD_SHEDDING_OVER, LOAD_SHEDDING_DEVICE_CUT ->
                 loadShedding(notification, footer);
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
+            case SAUNA_STARTED, SAUNA_READY, SAUNA_HEATING_STALLED -> sauna(notification, footer);
         };
     }
 
@@ -339,16 +354,41 @@ public final class HouseholdMessages {
      * members at home - the end and a load cut after its work (HAS-566) never. Of a room opening left open in the cold
      * (HAS-546) only the first message of the alarm, to the members named for it at home or not - a repeat and the end
      * never. Of the driveway gate left open (HAS-551, owner 2026-11-28 - as a garage alarm) only the first message of
-     * the alarm, to the members named for a garage alarm at home or not - a repeat and the end never.
+     * the alarm, to the members named for a garage alarm at home or not - a repeat and the end never. The sauna
+     * (HAS-590) never.
      */
     public static boolean isTexted(final HouseholdNotification notification) {
         if (isGarageAlarm(notification) || isRoomOpeningAlarm(notification) || isDrivewayGateAlarm(notification)) {
             return Integer.valueOf(0).equals(notification.getReminder());
         }
-        return !isSmog(notification) && !isIntercom(notification)
+        return !isSmog(notification) && !isIntercom(notification) && !isSauna(notification)
             && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_OVER
             && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT
             && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED;
+    }
+
+    //the sauna lit, ready, or not warming up (HAS-590)
+    public static boolean isSauna(final HouseholdNotification notification) {
+        return notification.getEvent() == HouseholdEvent.SAUNA_STARTED
+            || notification.getEvent() == HouseholdEvent.SAUNA_READY
+            || notification.getEvent() == HouseholdEvent.SAUNA_HEATING_STALLED;
+    }
+
+    //"Sauna gotowa - w kabinie 72,0 °C." - the subject is the sauna itself, so the title never carries a registry name
+    private static HouseholdMessage sauna(final HouseholdNotification notification, final String footer) {
+        final Optional<String> cabin = Optional.ofNullable(notification.getTemperature())
+            .map(degrees -> String.format(POLISH, "w kabinie %.1f °C", degrees));
+        return switch (notification.getEvent()) {
+            case SAUNA_READY -> new HouseholdMessage(SAUNA_TITLE,
+                cabin.map(degrees -> "Sauna gotowa - " + degrees + ".").orElse("Sauna gotowa."), footer,
+                SAUNA_READY_COLOR);
+            case SAUNA_HEATING_STALLED -> new HouseholdMessage(SAUNA_TITLE,
+                "Sauna się nie nagrzewa" + cabin.map(degrees -> " (" + degrees + ")").orElse("")
+                    + " - dołóż do pieca albo sprawdź drzwi.", footer, SAUNA_HEATING_STALLED_COLOR);
+            default -> new HouseholdMessage(SAUNA_TITLE,
+                cabin.map(degrees -> "Sauna rozpalona - " + degrees + ".").orElse("Sauna rozpalona."), footer,
+                SAUNA_STARTED_COLOR);
+        };
     }
 
     //a room opening left open in the cold, or closed after it (HAS-546)

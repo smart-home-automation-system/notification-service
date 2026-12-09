@@ -155,6 +155,34 @@ class WebPushHouseholdTransportTest {
         verifyNoInteractions(presentMembers);
     }
 
+    //HAS-590: the sauna reaches every switched-on member, at home or not; ready replaces the start of the same session
+    //and sounds again
+    @Test
+    void should_push_the_sauna_to_every_switched_on_member() {
+        final HouseholdNotification ready = HouseholdNotification.builder()
+            .event(HouseholdEvent.SAUNA_READY).subject("Sauna").deviceId(138L).room(RoomName.SAUNA)
+            .occurredAt(LocalDateTime.of(2026, 12, 9, 18, 40)).reminder(0).temperature(72.0).build();
+        when(registry.members()).thenReturn(Mono.just(List.of(
+            new HouseholdRegistryClient.Member("Ola", null, true, "resident"),
+            new HouseholdRegistryClient.Member("Jan", null, false, "admin"))));
+        when(subscriptions.ofMembers(List.of("Ola"))).thenReturn(Mono.just(List.of(subscription(APPLE))));
+        when(sender.send(any(), any(), any())).thenReturn(Mono.just(WebPushSender.Outcome.DELIVERED));
+
+        sut.deliver(ready, HouseholdMessages.of(ready)).as(StepVerifier::create).verifyComplete();
+
+        final ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
+        verify(sender).send(any(), any(), payload.capture());
+        final JsonNode shown = jsonMapper.readTree(payload.getValue()).get("notification");
+        assertThat(shown.get("title").asString()).isEqualTo("Sauna");
+        assertThat(shown.get("body").asString()).isEqualTo("Sauna gotowa - w kabinie 72,0 °C.");
+        assertThat(shown.get("tag").asString()).isEqualTo("sauna-138");
+        assertThat(shown.get("renotify").asBoolean()).isTrue();
+        assertThat(sut.carries(ready)).isTrue();
+        assertThat(sut.carries(intercom(HouseholdEvent.SAUNA_STARTED))).isTrue();
+        assertThat(sut.carries(intercom(HouseholdEvent.SAUNA_HEATING_STALLED))).isTrue();
+        verifyNoInteractions(presentMembers);
+    }
+
     //HAS-462: a fire alarm reaches every switched-on member, at home or not, sounds and stays on the screen; its end
     //replaces it on the same tag, silently
     @Test

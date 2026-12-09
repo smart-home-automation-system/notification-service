@@ -61,6 +61,18 @@ class HouseholdNotificationReaderTest {
         assertThat(notification.getSubject()).isEqualTo("Pralka");
     }
 
+    //HAS-590: what sauna-service publishes - a ready cabin is far above the 60 C an older SDK allowed (1.31.0: 150)
+    @Test
+    void should_read_a_hot_cabin_of_the_sauna() {
+        final HouseholdNotification notification = reader.read("""
+            {"event":"sauna ready","subject":"Sauna","deviceId":138,"occurredAt":"2026-12-09T18:40:00",
+             "reminder":0,"room":"sauna","temperature":95.5}""");
+
+        assertThat(notification.getEvent()).isEqualTo(HouseholdEvent.SAUNA_READY);
+        assertThat(notification.getRoom()).isEqualTo(RoomName.SAUNA);
+        assertThat(notification.getTemperature()).isEqualTo(95.5);
+    }
+
     //HAS-462: the room of a fire alarm, the old spelling of hall up included
     @Test
     void should_read_the_room_of_a_fire_alarm() {

@@ -203,6 +203,18 @@ class SmsHouseholdTransportTest {
             .openSince(LocalDateTime.of(2026, 12, 1, 19, 0)).temperature(7.5).build();
     }
 
+    //HAS-590: none of the three events of the sauna is texted, and the recipients are not asked
+    @Test
+    void should_never_text_the_sauna() {
+        for (final HouseholdEvent event : List.of(
+            HouseholdEvent.SAUNA_STARTED, HouseholdEvent.SAUNA_READY, HouseholdEvent.SAUNA_HEATING_STALLED)) {
+            assertThat(sut.carries(HouseholdNotification.builder().event(event).subject("Sauna").deviceId(138L)
+                .room(RoomName.SAUNA).occurredAt(LocalDateTime.of(2026, 12, 9, 18, 0)).reminder(0).temperature(72.0)
+                .build())).isFalse();
+        }
+        verifyNoInteractions(recipients, client);
+    }
+
     private static HouseholdNotification loadShedding(final HouseholdEvent event) {
         return HouseholdNotification.builder()
             .event(event).subject("SOLAX").deviceId(134L)

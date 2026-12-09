@@ -48,6 +48,8 @@ final class PushPayload {
                 "load-shedding-";
             //a repeat of the alarm of the same sensor replaces the one before it (HAS-546)
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> "room-opening-";
+            //one notification of a session of the sauna on the phone (HAS-590): ready or not warming up replaces the start
+            case SAUNA_STARTED, SAUNA_READY, SAUNA_HEATING_STALLED -> "sauna-";
         };
         return kind + notification.getDeviceId();
     }

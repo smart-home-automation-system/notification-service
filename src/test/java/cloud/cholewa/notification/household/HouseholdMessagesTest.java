@@ -105,7 +105,8 @@ class HouseholdMessagesTest {
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
         "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "LOAD_SHEDDING_DEVICE_CUT",
-        "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
+        "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED",
+        "SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Dishwasher", event, 1));
@@ -120,7 +121,8 @@ class HouseholdMessagesTest {
     @EnumSource(value = HouseholdEvent.class, names = {"SMOG_WARNING", "SMOG_OVER", "DOORBELL_RINGING", "GATE_OPENED", "GARAGE_GATE_OPEN_COLD",
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
         "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "LOAD_SHEDDING_DEVICE_CUT",
-        "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED"},
+        "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED",
+        "SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event_of_another_device(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Coffee machine", event, 1));
@@ -529,6 +531,57 @@ class HouseholdMessagesTest {
         assertThat(HouseholdMessages.isRoomOpening(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 45))).isTrue();
         assertThat(HouseholdMessages.isRoomOpeningAlarm(roomOpening(HouseholdEvent.ROOM_OPENING_CLOSED, 0, 45))).isFalse();
         assertThat(HouseholdMessages.isRoomOpening(garage(HouseholdEvent.GARAGE_GATE_OPEN_COLD, 0, 15))).isFalse();
+    }
+
+    //HAS-590: the sauna lit, ready and not warming up, with the temperature of its cabin in the decimal comma; the words
+    //are the owner's call on a real message
+    @Test
+    void should_word_the_three_events_of_the_sauna() {
+        final HouseholdMessage started = HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_STARTED).temperature(32.46));
+        final HouseholdMessage ready = HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_READY).temperature(72.0));
+        final HouseholdMessage stalled = HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_HEATING_STALLED).temperature(41.0));
+
+        assertThat(started)
+            .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::footer, HouseholdMessage::color)
+            .containsExactly("Sauna", "Sauna rozpalona - w kabinie 32,5 °C.", "24.10.2026 19:05",
+                HouseholdMessages.SAUNA_STARTED_COLOR);
+        assertThat(ready)
+            .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::color)
+            .containsExactly("Sauna", "Sauna gotowa - w kabinie 72,0 °C.", HouseholdMessages.SAUNA_READY_COLOR);
+        assertThat(stalled)
+            .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::color)
+            .containsExactly("Sauna", "Sauna się nie nagrzewa (w kabinie 41,0 °C) - dołóż do pieca albo sprawdź drzwi.",
+                HouseholdMessages.SAUNA_HEATING_STALLED_COLOR);
+    }
+
+    //a message without the temperature is still worded; the subject is never read as an appliance
+    @Test
+    void should_word_the_sauna_without_its_temperature_whatever_the_subject() {
+        assertThat(HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_STARTED)).text()).isEqualTo("Sauna rozpalona.");
+        assertThat(HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_READY)).text()).isEqualTo("Sauna gotowa.");
+        assertThat(HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_HEATING_STALLED)).text())
+            .isEqualTo("Sauna się nie nagrzewa - dołóż do pieca albo sprawdź drzwi.");
+        assertThat(HouseholdMessages.of(sauna(HouseholdEvent.SAUNA_READY).subject("Dishwasher")).title()).isEqualTo("Sauna");
+    }
+
+    //the sauna is never texted, and told on the household channel, not the intercom
+    @ParameterizedTest
+    @EnumSource(value = HouseholdEvent.class, names = {"SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED"})
+    void should_never_text_the_sauna(final HouseholdEvent event) {
+        assertThat(HouseholdMessages.isTexted(sauna(event))).isFalse();
+        assertThat(HouseholdMessages.isIntercom(sauna(event))).isFalse();
+        assertThat(HouseholdMessages.isSauna(sauna(event))).isTrue();
+    }
+
+    @Test
+    void should_tell_the_three_events_of_the_sauna_apart_by_color() {
+        assertThat(Set.of(HouseholdMessages.SAUNA_STARTED_COLOR, HouseholdMessages.SAUNA_READY_COLOR,
+            HouseholdMessages.SAUNA_HEATING_STALLED_COLOR)).hasSize(3);
+        assertThat(HouseholdMessages.isSauna(notification("Dryer", HouseholdEvent.APPLIANCE_FINISHED, 0))).isFalse();
+    }
+
+    private static HouseholdNotification sauna(final HouseholdEvent event) {
+        return notification("Sauna", event, 0).deviceId(138L).room(RoomName.SAUNA);
     }
 
     private static HouseholdNotification roomOpening(final HouseholdEvent event, final int reminder, final int openMinutes) {

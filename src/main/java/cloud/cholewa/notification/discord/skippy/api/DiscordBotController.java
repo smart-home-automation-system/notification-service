@@ -49,6 +49,8 @@ import java.util.List;
  * minutes - the alarm with {@code sms=true} texted to the administrators alone, never to the members named for it as
  * the real alarm is; the end is never texted. {@code event=driveway} (HAS-551) is a sample alarm of the driveway gate
  * open for 30 minutes, posted to the intercom channel - with {@code sms=true} refused, as every sample of that channel.
+ * {@code event=sauna started}, {@code sauna ready} and {@code sauna heating stalled} (HAS-590) are samples of the sauna
+ * with the temperature of its cabin - never texted, so with {@code sms=true} refused.
  */
 @RestController
 @RequiredArgsConstructor
@@ -71,6 +73,10 @@ public class DiscordBotController {
     //the values of the two events of a room opening (HAS-546): the sample gives them the door of sanctum
     static final String ROOM_OPENING_SAMPLE = "room opening open cold";
     static final String ROOM_OPENING_CLOSED_SAMPLE = "room opening closed";
+    //the values of the three events of the sauna (HAS-590): the sample gives them the cabin and its temperature
+    static final String SAUNA_STARTED_SAMPLE = "sauna started";
+    static final String SAUNA_READY_SAMPLE = "sauna ready";
+    static final String SAUNA_HEATING_STALLED_SAMPLE = "sauna heating stalled";
     //the device of the default sample, and a load of the samples of load shedding
     private static final String DISHWASHER = "Zmywarka";
 
@@ -158,8 +164,25 @@ public class DiscordBotController {
                 List.of(DISHWASHER));
             case ROOM_OPENING_SAMPLE -> roomOpeningSample(HouseholdEvent.ROOM_OPENING_OPEN_COLD, subject, 15, 7.5);
             case ROOM_OPENING_CLOSED_SAMPLE -> roomOpeningSample(HouseholdEvent.ROOM_OPENING_CLOSED, subject, 42, null);
+            case SAUNA_STARTED_SAMPLE -> saunaSample(HouseholdEvent.SAUNA_STARTED, subject, 32.5);
+            case SAUNA_READY_SAMPLE -> saunaSample(HouseholdEvent.SAUNA_READY, subject, 72.0);
+            case SAUNA_HEATING_STALLED_SAMPLE -> saunaSample(HouseholdEvent.SAUNA_HEATING_STALLED, subject, 41.0);
             default -> testNotification(event, subject, reminder, member, source);
         };
+    }
+
+    //a sample event of the sauna with the temperature of its cabin (HAS-590)
+    private static HouseholdNotification saunaSample(final HouseholdEvent event, final String subject,
+                                                    final double temperature) {
+        return HouseholdNotification.builder()
+            .event(event)
+            .subject(subject == null ? "Sauna" : subject)
+            .deviceId(1L)
+            .occurredAt(LocalDateTime.now(ZoneId.systemDefault()))
+            .reminder(0)
+            .room(RoomName.SAUNA)
+            .temperature(temperature)
+            .build();
     }
 
     //a sample alarm of the door of sanctum open below 15 C outside, or its end (HAS-546)
