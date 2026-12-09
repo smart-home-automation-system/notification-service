@@ -38,7 +38,7 @@ review.
   household test message to the household channel (Discord only; with `sms=true` also an SMS to the
   administrators, HAS-275; on the alert call too since HAS-335). It is deliberately **not**
   routed by `api-gateway-service`.
-- Uses libraries: `smart-home-sdk` 1.30.0 (`load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
+- Uses libraries: `smart-home-sdk` 1.31.0 (the three `sauna ...` events and `temperature` up to 150 - HAS-590; 1.30.0, `load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
   `cholewa-commons` (2.0.0 since HAS-498 - with Spring Boot 4.2.0 and `spring-boot-starter-rabbitmq` in place of `spring-boot-starter-amqp`; 1.14.0 since HAS-430; 1.13.0 since HAS-335; 1.12.0 since HAS-276; 1.11.0 since HAS-274). The `WebClient`s of the push
   transport are built from the injected builder, so the Logbook filter of the library logs them
   with the `traceId` - there is no own `LogbookClientHandler`, and none may be added (every call
@@ -256,6 +256,16 @@ review.
     `driveway-gate-<deviceId>`, a repeat replaces the one before; opens the page of `acknowledgePath`. Smoke test
     `event=driveway` (Discord only, refused with `sms=true` as every intercom sample). Must run before gate-service
     publishes.
+  - **The sauna** (HAS-590, `sauna started` / `sauna ready` / `sauna heating stalled` of smart-home-sdk 1.31.0, published
+    by sauna-service - HAS-591..596; epic HAS-588): information, none an alarm, each told once a session, `reminder` 0,
+    `deviceId` the cabin probe (138). On the household channel, title `Sauna` whatever the subject (`isSauna` is asked
+    before the Polish names of the appliances), the temperature of the cabin in the decimal comma - a missing one left
+    out: `Sauna rozpalona - w kabinie 32,5 °C.` in orange, `Sauna gotowa - w kabinie 72,0 °C.` in green, `Sauna się nie
+    nagrzewa (w kabinie 41,0 °C) - dołóż do pieca albo sprawdź drzwi.` in amber. **Never texted** (`isTexted`), so its
+    footer names nobody. **Pushed** to every switched-on member at home or not (`toEverybody`), one tag `sauna-<deviceId>`
+    - ready or stalled replaces the start of the session and sounds again. The reader validates: 1.31.0 widened
+    `temperature` to 150, an older SDK refused a ready cabin. Smoke test `event=sauna started` / `sauna ready` / `sauna
+    heating stalled` (32.5 / 72.0 / 41.0 °C), `sms=true` refused. Must run before sauna-service publishes.
   - **Every transport is tried, all at once, and a failed one fails nothing else**
     (`HouseholdDispatcher`, `flatMap`): logged at ERROR with the transport named. At once and not
     in series: Discord retrying for over a minute must not hold back the SMS and the push. The

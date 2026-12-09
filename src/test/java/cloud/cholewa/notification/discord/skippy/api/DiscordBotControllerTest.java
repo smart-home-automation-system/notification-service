@@ -3,6 +3,7 @@ package cloud.cholewa.notification.discord.skippy.api;
 import cloud.cholewa.home.model.GateOpenSource;
 import cloud.cholewa.home.model.HouseholdEvent;
 import cloud.cholewa.home.model.HouseholdNotification;
+import cloud.cholewa.home.model.RoomName;
 import cloud.cholewa.notification.discord.skippy.service.DiscordBotService;
 import cloud.cholewa.notification.household.HouseholdMessage;
 import cloud.cholewa.notification.model.NotificationLevel;
@@ -165,22 +166,37 @@ class DiscordBotControllerTest {
         assertThat(sent.getValue().text()).isEqualTo("Wyłączone po zakończeniu pracy: Zmywarka.");
     }
 
-    //a load cut after its work is never texted, so its sample is refused with sms=true
-    @Test
-    void should_refuse_to_text_a_load_cut_after_its_work() {
-        webTestClient.get().uri("/skippy?category=household&event=load shedding device cut&sms=true").exchange()
+    //what the real path never texts - a load cut after its work, the end of load shedding (HAS-522, HAS-566), the
+    //sauna (HAS-590) - so its sample is refused with sms=true
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "load shedding device cut", "load shedding over", "sauna started", "sauna ready", "sauna heating stalled"})
+    void should_refuse_to_text_a_sample_the_real_path_never_texts(final String event) {
+        webTestClient.get().uri("/skippy?category=household&event=" + event + "&sms=true").exchange()
             .expectStatus().isBadRequest();
 
         verifyNoInteractions(discordBotService);
     }
 
-    //the end of load shedding is never texted, so its sample is refused with sms=true
+    //HAS-590: the samples of the sauna - its cabin and temperature, on the household channel
     @Test
-    void should_refuse_to_text_the_end_of_load_shedding() {
-        webTestClient.get().uri("/skippy?category=household&event=load shedding over&sms=true").exchange()
-            .expectStatus().isBadRequest();
+    void should_post_the_samples_of_the_sauna() {
+        when(discordBotService.sendHouseholdMessage(any(), any())).thenReturn(Mono.empty());
 
-        verifyNoInteractions(discordBotService);
+        webTestClient.get().uri("/skippy?category=household&event=sauna started").exchange().expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=sauna ready").exchange().expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=sauna heating stalled").exchange().expectStatus().isOk();
+
+        final ArgumentCaptor<HouseholdNotification> notification = ArgumentCaptor.forClass(HouseholdNotification.class);
+        final ArgumentCaptor<HouseholdMessage> sent = ArgumentCaptor.forClass(HouseholdMessage.class);
+        verify(discordBotService, times(3)).sendHouseholdMessage(notification.capture(), sent.capture());
+        assertThat(notification.getAllValues()).extracting(HouseholdNotification::getEvent).containsExactly(
+            HouseholdEvent.SAUNA_STARTED, HouseholdEvent.SAUNA_READY, HouseholdEvent.SAUNA_HEATING_STALLED);
+        assertThat(notification.getAllValues()).extracting(HouseholdNotification::getRoom).containsOnly(RoomName.SAUNA);
+        assertThat(sent.getAllValues()).extracting(HouseholdMessage::text).containsExactly(
+            "Sauna rozpalona - w kabinie 32,5 °C.",
+            "Sauna gotowa - w kabinie 72,0 °C.",
+            "Sauna się nie nagrzewa (w kabinie 41,0 °C) - dołóż do pieca albo sprawdź drzwi.");
     }
 
     //without anything but the category: the dishwasher finished, as the task words it

@@ -48,6 +48,9 @@ import java.util.List;
  * <p>
  * The driveway gate left open (HAS-551) goes, like a garage gate, to every switched-on member at home or not; its end
  * ({@code driveway gate closed}) is never pushed.
+ * <p>
+ * The three events of the sauna (HAS-590) go to every switched-on member, at home or not; one tag a session, so ready
+ * or not warming up replaces the start.
  */
 @Slf4j
 class WebPushHouseholdTransport implements HouseholdTransport {
@@ -107,8 +110,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
             .flatMap(found -> send(found, notification, message));
     }
 
-    //the doorbell, a garage gate left open, a fire alarm, a room opening left open in the cold and the driveway gate left
-    //open: everybody switched on in the registry; every other event: who is at home
+    //the doorbell, a garage gate left open, a fire alarm, a room opening left open in the cold, the driveway gate left
+    //open and the sauna (HAS-590): everybody switched on in the registry; every other event: who is at home
     private Mono<List<String>> recipientsOf(final HouseholdNotification notification) {
         return Mono.just(notification)
             .filter(WebPushHouseholdTransport::toEverybody)
@@ -125,7 +128,8 @@ class WebPushHouseholdTransport implements HouseholdTransport {
             || HouseholdMessages.isGarageGate(notification)
             || HouseholdMessages.isFire(notification)
             || HouseholdMessages.isRoomOpeningAlarm(notification)
-            || HouseholdMessages.isDrivewayGateAlarm(notification);
+            || HouseholdMessages.isDrivewayGateAlarm(notification)
+            || HouseholdMessages.isSauna(notification);
     }
 
     private Mono<Void> send(
