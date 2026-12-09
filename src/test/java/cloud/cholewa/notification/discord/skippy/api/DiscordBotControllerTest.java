@@ -166,10 +166,13 @@ class DiscordBotControllerTest {
         assertThat(sent.getValue().text()).isEqualTo("Wyłączone po zakończeniu pracy: Zmywarka.");
     }
 
-    //a load cut after its work is never texted, so its sample is refused with sms=true
-    @Test
-    void should_refuse_to_text_a_load_cut_after_its_work() {
-        webTestClient.get().uri("/skippy?category=household&event=load shedding device cut&sms=true").exchange()
+    //what the real path never texts - a load cut after its work, the end of load shedding (HAS-522, HAS-566), the
+    //sauna (HAS-590) - so its sample is refused with sms=true
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "load shedding device cut", "load shedding over", "sauna started", "sauna ready", "sauna heating stalled"})
+    void should_refuse_to_text_a_sample_the_real_path_never_texts(final String event) {
+        webTestClient.get().uri("/skippy?category=household&event=" + event + "&sms=true").exchange()
             .expectStatus().isBadRequest();
 
         verifyNoInteractions(discordBotService);
@@ -194,24 +197,6 @@ class DiscordBotControllerTest {
             "Sauna rozpalona - w kabinie 32,5 °C.",
             "Sauna gotowa - w kabinie 72,0 °C.",
             "Sauna się nie nagrzewa (w kabinie 41,0 °C) - dołóż do pieca albo sprawdź drzwi.");
-    }
-
-    //the sauna is never texted, so its samples are refused with sms=true
-    @Test
-    void should_refuse_to_text_the_sauna() {
-        webTestClient.get().uri("/skippy?category=household&event=sauna ready&sms=true").exchange()
-            .expectStatus().isBadRequest();
-
-        verifyNoInteractions(discordBotService);
-    }
-
-    //the end of load shedding is never texted, so its sample is refused with sms=true
-    @Test
-    void should_refuse_to_text_the_end_of_load_shedding() {
-        webTestClient.get().uri("/skippy?category=household&event=load shedding over&sms=true").exchange()
-            .expectStatus().isBadRequest();
-
-        verifyNoInteractions(discordBotService);
     }
 
     //without anything but the category: the dishwasher finished, as the task words it
