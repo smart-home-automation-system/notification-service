@@ -118,6 +118,19 @@ household:
     announce-every: 60s
     stale-after: 3d
     zone: Europe/Warsaw
+  # the reminders of the waste collections (HAS-626): each once, by the first pass between its two times - the times
+  # quoted (unquoted 19:00 is a number of YAML), the unit of check-every written (@Scheduled reads it itself). The
+  # recipients are kept in database-service. POST /home/notification/waste/remind runs the pass by hand
+  waste:
+    enabled: true
+    check-every: 5m
+    advance-at: "09:00"
+    advance-until: "20:00"
+    evening-at: "19:00"
+    evening-until: "22:00"
+    # no schedule of the next year stored: a WARN on the technical channel
+    schedule-check-at: "0 0 9 1,15 12 *"
+    zone: Europe/Warsaw
 
 # the services this one calls inside the cluster, over k8s DNS. A bare number of a timeout is seconds
 internal:
@@ -197,6 +210,9 @@ household:
   # and no daily SMS of the requests - the manual trigger still runs it, if the SMS is switched on
   requests:
     enabled: false
+  # nor a reminder of a waste collection - the manual trigger the same
+  waste:
+    enabled: false
 
 ---
 
@@ -232,4 +248,6 @@ household:
     enabled: false
     url: http://localhost:1
   requests:
+    enabled: false
+  waste:
     enabled: false
