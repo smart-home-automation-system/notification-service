@@ -12,7 +12,7 @@
 
 ![GitHub top language](https://img.shields.io/github/languages/top/smart-home-automation-system/notification-service?style=plastic)
 ![Java](https://img.shields.io/badge/java-21-yellow?style=plastic)
-![SpringBoot](https://img.shields.io/badge/SpringBoot-4.2.0-blue?style=plastic)
+![SpringBoot](https://img.shields.io/badge/SpringBoot-4.2.1-blue?style=plastic)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=smart-home-automation-system_notification-service&metric=coverage)](https://sonarcloud.io/summary/new_code?id=smart-home-automation-system_notification-service)
 [![Lines of Code](https://sonarcloud.io/api/project_badges/measure?project=smart-home-automation-system_notification-service&metric=ncloc)](https://sonarcloud.io/summary/new_code?id=smart-home-automation-system_notification-service)
 
@@ -67,7 +67,7 @@ costs and wakes somebody.
 **The household category** (since 0.5.0, HAS-274) is for the people who live in the house, in
 Polish, on a Discord channel of its own (`discord.bot.skippy.household-channel-id`, environment
 variable `discord_household_channel_id`, mandatory like the alerts channel). Its payload is the
-JSON `HouseholdNotification` of `smart-home-sdk` (1.31.0) - what happened to which device, never a
+JSON `HouseholdNotification` of `smart-home-sdk` (1.32.0) - what happened to which device, never a
 text: the words are composed here (`HouseholdMessages`), one embed per message with the device as
 the title, the sentence as the description, the time of the house (`dd.MM.yyyy HH:mm`) in the
 footer and the bar colored by the event. The three appliances of the registry are told by their
@@ -263,6 +263,34 @@ authors are told (owner 2026-11-10):
   and `stale-after` (`3d`, 1 to 30 days), in `household.requests.zone`, scheduled with
   `household.requests.enabled`. `POST /home/notification/requests/announce` and `/remind` run the passes by hand - `/remind` by day reminds everybody for that day, and the evening pass then reminds nobody.
 
+### The reminders of the waste collections
+
+Since 0.21.0 (HAS-626, epic HAS-622, `database-service` >= 0.31.0) the household is reminded of every waste
+collection day twice, **each reminder once** (owner 2026-12-22) - no repeat when nobody confirmed, nothing on the
+morning of the collection. A pass every 5 minutes reads the collection days of the next 14 days
+(`GET /home/household/waste/collections?from=&to=`):
+
+| Reminder | Goes | Channels | Example |
+|---|---|---|---|
+| advance, a regular day | 09:00 - 20:00, two days before | Web Push, an SMS only without a browser that took it | `W poniedziałek (11.01) odbiór odpadów: zmieszane, segregowane, bio.` |
+| advance, a day of bulky waste or textiles alone | 09:00 - 20:00 on the latest Saturday at least two days before | Web Push and SMS | `W sobotę (24.04) odbiór gabarytów. Bez AGD, RTV, opon i odpadów poremontowych - te przyjmuje PSZOK.` |
+| evening | 19:00 - 22:00 on the day before; never once the bins are confirmed put out | Web Push and SMS; the push stays on the screen | `Jutro odbiór odpadów: zmieszane, segregowane, bio. Wystaw je do 7:00 i potwierdź w aplikacji.` |
+
+- **To the members named in `database-service`** (`GET /home/household/waste/recipients`), at home or not. One not in
+  the registry, switched off, or with neither a browser nor a phone is a WARN; no recipient at all is one WARN a
+  pass that had something to send.
+- **The day is marked** (`PUT /home/household/waste/collections/{date}/reminded?kind=advance|evening`) once at least
+  one recipient took the message; one it failed for is an ERROR and is not retried. A reminder nobody took is tried
+  again by the next pass until its last time. After a marking that failed the next pass repeats the marking alone,
+  never the message - only a restart in between may send it once more.
+- **The schedule of the next year missing**: at 09:00 on 1 and 15 December a WARN on the technical Discord channel
+  while no collection of the next year is stored.
+- **Configuration**, all optional and none a secret: `household.waste.enabled` (on in the shared document, off
+  locally and in the tests), `check-every` (`5m`, 1 to 30 min, the unit written), `advance-at` / `advance-until`,
+  `evening-at` / `evening-until` (quoted in YAML; a window shorter than `check-every` stops the start),
+  `schedule-check-at` (a cron of Spring) and `zone` (`Europe/Warsaw`).
+  `POST /home/notification/waste/remind` runs the pass by hand.
+
 # API
 
 Base path `/home/notification` (`spring.webflux.base-path`). The endpoint is not routed by
@@ -274,6 +302,7 @@ Base path `/home/notification` (`spring.webflux.base-path`). The endpoint is not
 | `POST` | `/home/notification/requests/announce` | The announcements of the requests ticked off by hand (since 0.10.0, HAS-416): runs the pass of the minute once and answers `202 Accepted` with `{"messages": <delivered>, "marked": <requests marked>}`. Not routed. Never fails. |
 | `POST` | `/home/notification/requests/remind` | The evening pass by hand (since 0.10.0, HAS-416): the reminders of the recipients not reminded today and the announcements of the requests still open, as at 20:00; `202 Accepted` with `{"messages", "marked"}`. Not routed. Never fails. |
 | `POST` | `/home/notification/requests/send` | The SMS of the household requests by hand (since 0.9.0, HAS-410) - the check of the minute after a deploy: runs the pass of 08:00 once - every member with a pending request is texted - and answers `202 Accepted` with `{"sms": <accepted>, "marked": <requests marked sent>}`. Not routed by the gateway (a port-forward). Never fails: what went wrong is in the log; with the SMS switched off it texts nothing and answers `0`. |
+| `POST` | `/home/notification/waste/remind` | The reminders of the waste collections by hand (since 0.21.0, HAS-626): runs the pass once - only what is due at that moment and not marked goes, to real people - and answers `202 Accepted` with `{"messages": <members reached>, "marked": <reminders marked>}`. Not routed. Never fails. |
 | `GET` | `/home/notification/skippy?category=household&event=<event>&subject=<device>&reminder=<n>&member=<name>&source=<source>` | The smoke test of the household channel (since 0.5.0): a household notification of a made-up device, worded as the queue words one and posted to the household channel - **Discord only** by default, never the push. With `sms=true` (since HAS-275) the same words also go by SMS to the **administrators** of the household, at home or not - one SMS to the owner, never to every member. `event` defaults to `appliance finished`, `subject` to `Zmywarka` (3-50 characters), `reminder` to `0` (0-10); `member` (3-50, optional, HAS-347) names who acknowledged it. `event=smog` (since HAS-430) is a sample `smog warning` of the air quality sensor (PM10 112, PM2.5 78) - Discord only, `sms=true` with it is a `400`. `event=garage` (since HAS-472) is a sample `garage gate open cold` of a gate `Test` (open 15 min, 7.5 °C) on the intercom channel - Discord only, `sms=true` with it is a `400`. `event=driveway` (since HAS-551) is a sample `driveway gate open long` (open 30 min) on the intercom channel - Discord only, `sms=true` with it is a `400`. `event=fire alarm` and `event=fire alarm over` (since HAS-462) are a sample alarm and its end of a `Smoke detector` of the kitchen - with `sms=true` texted to the administrators alone, never to every member as the real alarm is. `event=load shedding started`, `load shedding device running` and `load shedding over` (since HAS-522) are samples of the `SOLAX` inverter with two loads cut, one still at work and three switched back on - with `sms=true` the first two texted to the administrators as the real SMS reads (the title first), the end a `400`. `event=load shedding device cut` (since HAS-566) is a sample of the dishwasher cut after its work - Discord only, `sms=true` with it is a `400`. `event=room opening open cold` and `room opening closed` (since HAS-546) are a sample alarm (open 15 min, 7.5 °C) and its end (after 42 min) of the `Door` of sanctum - with `sms=true` the alarm texted to the administrators alone, the end a `400`. `event=sauna started`, `sauna ready` and `sauna heating stalled` (since HAS-590) are samples of the `Sauna` with its cabin at 32.5, 72.0 and 41.0 °C - Discord only, `sms=true` with any of them is a `400`. `event=doorbell` (since HAS-451) is a sample `doorbell ringing`, posted to the intercom channel - as is `event=gate opened` (with `source=screen`, `dashboard` or `panel` - HAS-481 -, another is a `400`); `sms=true` with either is a `400`. `200 OK`; `400` for an unknown event or a bound broken; `409` for `sms=true` while the SMS is switched off; `502` when Discord refuses. |
 
 # Messaging
