@@ -72,8 +72,9 @@ class WasteCollectionsClient {
 
     //the model calls both mandatory, and Jackson still leaves out what an answer did not send
     private static boolean complete(final WasteCollection collection) {
-        return Optional.ofNullable(collection.getDate()).isPresent()
-            && Optional.ofNullable(collection.getFractions()).filter(fractions -> !fractions.isEmpty()).isPresent();
+        return Optional.of(collection).map(WasteCollection::getDate).isPresent()
+            && Optional.of(collection).map(WasteCollection::getFractions)
+                .filter(fractions -> !fractions.isEmpty()).isPresent();
     }
 
     private static Mono<IllegalStateException> failure(final ClientResponse response, final String what) {
