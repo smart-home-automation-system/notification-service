@@ -1,6 +1,7 @@
 package cloud.cholewa.notification.household.requests;
 
 import cloud.cholewa.home.model.MemberRequest;
+import cloud.cholewa.notification.household.MemberMessenger;
 import cloud.cholewa.notification.household.PersonalMessage;
 import cloud.cholewa.notification.household.members.HouseholdRegistryClient;
 import cloud.cholewa.notification.household.members.HouseholdRegistryClient.Member;

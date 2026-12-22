@@ -1,7 +1,7 @@
 # notification-service
 
 The way out of the system to a human: it takes notifications from RabbitMQ and posts them on
-Discord through a bot (`discord4j`). Reactive (WebFlux), Java 21, Spring Boot 4.2.0, Maven.
+Discord through a bot (`discord4j`). Reactive (WebFlux), Java 21, Spring Boot 4.2.1, Maven.
 Docker image `magikabdul/notification-service`; the pom keeps `0.0.1-SNAPSHOT`, the released
 version comes from the git tag.
 
@@ -26,23 +26,25 @@ review.
   here (`HouseholdMessages`) and delivered by every `HouseholdTransport` (`HouseholdDispatcher`).
   Publisher: `appliance-service` (since its 0.3.0).
 - **Since HAS-410 the SMS of the household requests** (package `household.requests`), the first
-  `@Scheduled` task - see Specifics.
+  `@Scheduled` task - see Specifics. **Since HAS-626 the reminders of the waste collections** (package
+  `household.waste`).
 - Calls: the Discord REST API. Alerts and infos go to the text channel `alerts`, the household
   category to a channel of its own; both are configured by id. **Since HAS-276 also**, for the
   Web Push of the household category: `presence-service` (`GET /home/presence/residents/presence`)
   and `database-service` (`GET` / `DELETE /home/push-subscriptions`) over k8s DNS
   (`internal.service.*`), and the push services of `household.push.allowed-hosts`. **Since HAS-275**
   for the SMS: `GET /home/household` of `database-service` (the phones) and SMSAPI
-  (`https://api.smsapi.pl/sms.do`).
+  (`https://api.smsapi.pl/sms.do`). **Since HAS-626** `/home/household/waste/**` of `database-service` >= 0.31.0.
 - `GET /home/notification/skippy?message=` sends a text by hand, and `?category=household` a
   household test message to the household channel (Discord only; with `sms=true` also an SMS to the
   administrators, HAS-275; on the alert call too since HAS-335). It is deliberately **not**
   routed by `api-gateway-service`.
-- Uses libraries: `smart-home-sdk` 1.31.0 (the three `sauna ...` events and `temperature` up to 150 - HAS-590; 1.30.0, `load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
+- Uses libraries: `smart-home-sdk` 1.32.0 (`WasteCollection` and `WasteFraction` - HAS-626; 1.31.0, the three `sauna ...` events and `temperature` up to 150 - HAS-590; 1.30.0, `load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
   `cholewa-commons` (2.0.0 since HAS-498 - with Spring Boot 4.2.0 and `spring-boot-starter-rabbitmq` in place of `spring-boot-starter-amqp`; 1.14.0 since HAS-430; 1.13.0 since HAS-335; 1.12.0 since HAS-276; 1.11.0 since HAS-274). The `WebClient`s of the push
   transport are built from the injected builder, so the Logbook filter of the library logs them
   with the `traceId` - there is no own `LogbookClientHandler`, and none may be added (every call
-  would be logged twice); three `@Scheduled` tasks since HAS-416 (the requests SMS since HAS-410, the announcements and the evening reminder,
+  would be logged twice); five `@Scheduled` tasks since HAS-626 (the requests SMS since HAS-410, the announcements and the evening reminder
+  since HAS-416, the waste reminders and the check of their next year,
   each bounded with `ScheduledPass` of the library). Of what the library
   auto-configures, the error handling, `DownstreamErrors` and the name of the RabbitMQ connection
   are used (see Specifics); its `NotificationPublisher` is opt-in and stays off — this service is the
@@ -389,7 +391,7 @@ review.
     `@DurationUnit` binds - `RequestsScheduleTest` asks the scheduler for the interval.
   - **`RequestsProperties` is bound by `RequestsConfig`**, not by the schedule since HAS-416: the manual
     triggers read the zone and `stale-after` with the schedule off; `requestsClock` is the clock of the house.
-  - **A message for one member is `MemberMessenger`**: `PersonalPush` (package `household.push`, only with the
+  - **A message for one member is `MemberMessenger`** (package `household` since HAS-626, with a second mode, below): `PersonalPush` (package `household.push`, only with the
     push on) to every browser that member subscribed, **at home or not** - the household transport asks
     presence-service, this does not; an SMS only when no browser took it (none, or all failed) and the member
     has a phone (owner: Web Push, the SMS in reserve). `UNREACHABLE` (no browser, no phone) is what no later
@@ -409,6 +411,32 @@ review.
     since 00:00 and reminds nobody - a check after a deploy is best run in the evening, or not at all.
   - **`AllowedEndpoints`** holds the check of `household.push.allowed-hosts` for both push paths since HAS-416.
   - `POST /requests/announce` and `/requests/remind` run the passes by hand (not routed) - they tell real people.
+- **The reminders of the waste collections** (HAS-626, epic HAS-622, `database-service` >= 0.31.0, owner 2026-12-22) -
+  what is easy to break:
+  - **When a reminder is due is `WasteReminder` alone**, pure and pinned by its test: advance two days before; for a day
+    of bulky waste or textiles **alone** the latest Saturday at least two days before; evening the day before. Any other
+    fraction on the day makes it a regular one. Each only inside its window (both ends included), never once marked;
+    the evening one never once `putOutAt` is set. No reminder on the morning of the collection, no repeat - the
+    owner's decision, not a gap.
+  - **The end of the range of `database-service` is not included** - today + 14 days is asked for as today + 15.
+  - **Sent once is `told` and the mark together** (`WasteReminders`): a reminder at least one recipient took is
+    remembered in the memory at that moment, and forgotten when `database-service` has marked it. A marking that fails, or
+    a pass cut off before it, is then only marked by the next pass. Without it a `database-service` that answers the reads
+    and refuses the marks would text everybody every 5 min until the cut-off. A restart in between may send it once more
+    (accepted). All recipients at once, a failed one is an ERROR and not retried; one nobody took goes again.
+  - **`MemberMessenger.deliverByBoth`** is a push and an SMS at the same time (every evening reminder, the advance one of a
+    special day); `deliver` stays the push with the SMS in reserve. The SMS is never retried.
+  - **`WasteSchedule`**: `check-every` carries its unit in `application.yaml` (`@Scheduled` reads it itself), the times are
+    **quoted** (an unquoted `19:00` is a number of YAML); the first pass waits one delay, so a rollout never has two pods
+    sending; bounded at 4 min - never below a push (15 s) plus an SMS (20 s). A window shorter than `check-every` is
+    refused at the start: a reminder could fall between two passes.
+  - **The words** (`WasteReminderText`, written out in its test; the owner's call on a real message): never cut - the test
+    goes through every set of fractions against 201 code points, so a longer sentence fails there. A fraction added to
+    the SDK stops the compiler; one stored before this service knows it fails the read of the schedule (an ERROR a pass),
+    so this service moves to the SDK first.
+  - **`WasteScheduleCheck`** warns on the technical channel, in English, on 1 and 15 December while the next year has no
+    collection; a read that failed is an ERROR, never "missing".
+  - `POST /waste/remind` runs the pass by hand (not routed): only what is due then, but to real people.
 - **Surefire activates the `test` profile for every class**; that document excludes
   `RabbitAutoConfiguration`, so no test needs a broker, and switches the console logs back to
   plain text. `RabbitConnectionNameTest` puts the auto-configuration back for its own contexts

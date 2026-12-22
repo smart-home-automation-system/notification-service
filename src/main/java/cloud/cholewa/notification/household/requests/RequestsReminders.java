@@ -1,6 +1,7 @@
 package cloud.cholewa.notification.household.requests;
 
 import cloud.cholewa.home.model.MemberRequest;
+import cloud.cholewa.notification.household.MemberMessenger;
 import cloud.cholewa.notification.household.members.HouseholdRegistryClient;
 import cloud.cholewa.notification.household.members.HouseholdRegistryClient.Member;
 import lombok.extern.slf4j.Slf4j;
@@ -173,7 +174,7 @@ public class RequestsReminders {
     private Mono<Outcome> delivered(final Kind kind, final List<MemberRequest> group, final List<MemberRequest> carried,
                                     final String name, final MemberMessenger.Delivery delivery) {
         return switch (delivery) {
-            case PUSH, SMS -> mark(kind, name, carried).map(marked -> new Outcome(1, marked))
+            case PUSH, SMS, PUSH_AND_SMS -> mark(kind, name, carried).map(marked -> new Outcome(1, marked))
                 .doOnNext(outcome -> log.info("Household requests, {} for [{}] by {}: {} of {} carried", kind.name(), name,
                     delivery, carried.size(), group.size()));
             case UNREACHABLE -> unreachable(kind, group, name, "no browser subscribed and no phone");

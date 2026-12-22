@@ -1,6 +1,5 @@
-package cloud.cholewa.notification.household.requests;
+package cloud.cholewa.notification.household;
 
-import cloud.cholewa.notification.household.PersonalMessage;
 import cloud.cholewa.notification.household.members.HouseholdRegistryClient.Member;
 import cloud.cholewa.notification.household.push.PersonalPush;
 import cloud.cholewa.notification.household.sms.SmsApiClient;
@@ -80,6 +79,40 @@ class MemberMessengerTest {
         sut.deliver(WITHOUT_PHONE, MESSAGE).as(StepVerifier::create)
             .expectNext(MemberMessenger.Delivery.FAILED).verifyComplete();
         verify(sms, never()).send(anyString(), anyString(), anyString());
+    }
+
+    //HAS-626: both, whatever the other came to - the SMS never waits for the push nor depends on it
+    @Test
+    void should_push_and_text_when_both_are_asked_for() {
+        when(push.send(anyString(), any())).thenReturn(Mono.just(PersonalPush.Result.DELIVERED),
+            Mono.just(PersonalPush.Result.NO_SUBSCRIPTION), Mono.just(PersonalPush.Result.FAILED));
+
+        sut.deliverByBoth(WITH_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.PUSH_AND_SMS).verifyComplete();
+        sut.deliverByBoth(WITH_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.SMS).verifyComplete();
+        sut.deliverByBoth(WITH_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.SMS).verifyComplete();
+        verify(sms, times(3)).send("Borys", "+48500000002", "Zrobione: chleb (Liwia)");
+    }
+
+    @Test
+    void should_tell_what_reached_the_member_when_one_of_both_did_not() {
+        when(push.send(anyString(), any())).thenReturn(Mono.just(PersonalPush.Result.DELIVERED),
+            Mono.just(PersonalPush.Result.DELIVERED), Mono.just(PersonalPush.Result.NO_SUBSCRIPTION),
+            Mono.just(PersonalPush.Result.FAILED), Mono.just(PersonalPush.Result.NO_SUBSCRIPTION));
+        when(sms.send(anyString(), anyString(), anyString())).thenReturn(Mono.just(false));
+
+        sut.deliverByBoth(WITH_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.PUSH).verifyComplete();
+        sut.deliverByBoth(WITHOUT_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.PUSH).verifyComplete();
+        sut.deliverByBoth(WITHOUT_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.UNREACHABLE).verifyComplete();
+        sut.deliverByBoth(WITHOUT_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.FAILED).verifyComplete();
+        sut.deliverByBoth(WITH_PHONE, MESSAGE).as(StepVerifier::create)
+            .expectNext(MemberMessenger.Delivery.FAILED).verifyComplete();
     }
 
     @Test
