@@ -13,6 +13,7 @@ import reactor.core.publisher.Mono;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The waste collections of database-service >= 0.31.0 (HAS-624, HAS-625) over k8s DNS, on the WebClient of the
@@ -69,8 +70,10 @@ class WasteCollectionsClient {
             .then();
     }
 
+    //the model calls both mandatory, and Jackson still leaves out what an answer did not send
     private static boolean complete(final WasteCollection collection) {
-        return collection.getDate() != null && collection.getFractions() != null && !collection.getFractions().isEmpty();
+        return Optional.ofNullable(collection.getDate()).isPresent()
+            && Optional.ofNullable(collection.getFractions()).filter(fractions -> !fractions.isEmpty()).isPresent();
     }
 
     private static Mono<IllegalStateException> failure(final ClientResponse response, final String what) {

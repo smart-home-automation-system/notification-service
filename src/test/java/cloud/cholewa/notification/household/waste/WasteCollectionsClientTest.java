@@ -89,10 +89,13 @@ class WasteCollectionsClientTest {
         server.enqueue(new MockResponse.Builder().code(200).build());
         server.enqueue(json("[{}]"));
         server.enqueue(json("[{\"date\":\"2027-01-11\",\"fractions\":[]}]"));
+        server.enqueue(json("[{\"date\":\"2027-01-11\"}]"));
 
         sut.collections(FROM, TO).as(StepVerifier::create).expectErrorMessage("database-service answered 503").verify();
         sut.collections(FROM, TO).as(StepVerifier::create)
             .expectErrorMessage("database-service answered without a list").verify();
+        sut.collections(FROM, TO).as(StepVerifier::create)
+            .expectErrorMessage("database-service answered a waste collection without its date or fractions").verify();
         sut.collections(FROM, TO).as(StepVerifier::create)
             .expectErrorMessage("database-service answered a waste collection without its date or fractions").verify();
         sut.collections(FROM, TO).as(StepVerifier::create)
