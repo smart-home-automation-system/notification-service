@@ -39,7 +39,7 @@ review.
   household test message to the household channel (Discord only; with `sms=true` also an SMS to the
   administrators, HAS-275; on the alert call too since HAS-335). It is deliberately **not**
   routed by `api-gateway-service`.
-- Uses libraries: `smart-home-sdk` 1.32.0 (`WasteCollection` and `WasteFraction` - HAS-626; 1.31.0, the three `sauna ...` events and `temperature` up to 150 - HAS-590; 1.30.0, `load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
+- Uses libraries: `smart-home-sdk` 1.33.0 (the three rain events, `rainfall` and `openingsKnown` - HAS-636; 1.32.0, `WasteCollection` and `WasteFraction` - HAS-626; 1.31.0, the three `sauna ...` events and `temperature` up to 150 - HAS-590; 1.30.0, `load shedding device cut` - HAS-566; 1.29.0, the two `driveway gate ...` events - HAS-551; 1.28.0, the two `room opening ...` events - HAS-546; 1.27.0, the three `load shedding ...` events and `devices` - HAS-522; 1.25.0, `GateOpenSource.panel` - HAS-481; 1.24.0, a fire alarm and its `room` - HAS-462; 1.23.0, a garage gate left open, `openSince` / `temperature` - HAS-472; 1.22.0, the doorbell and the gate, `source` - HAS-451; the household models, since HAS-274; `member` since HAS-347; 1.15.0 since HAS-335; `MemberRequest` of 1.17.0 since HAS-410; its marks of 1.19.0 since HAS-416; the smog events and `pm10` / `pm25` of 1.21.0 since HAS-430) and
   `cholewa-commons` (2.0.0 since HAS-498 - with Spring Boot 4.2.0 and `spring-boot-starter-rabbitmq` in place of `spring-boot-starter-amqp`; 1.14.0 since HAS-430; 1.13.0 since HAS-335; 1.12.0 since HAS-276; 1.11.0 since HAS-274). The `WebClient`s of the push
   transport are built from the injected builder, so the Logbook filter of the library logs them
   with the `traceId` - there is no own `LogbookClientHandler`, and none may be added (every call
@@ -268,6 +268,19 @@ review.
     - ready or stalled replaces the start of the session and sounds again. The reader validates: 1.31.0 widened
     `temperature` to 150, an older SDK refused a ready cabin. Smoke test `event=sauna started` / `sauna ready` / `sauna
     heating stalled` (32.5 / 72.0 / 41.0 °C), `sms=true` refused. Must run before sauna-service publishes.
+  - **The rain** (HAS-636, `rain started` / `rain over` / `room opening open rain` of smart-home-sdk 1.33.0, published by
+    weather-service - HAS-638, HAS-639; epic HAS-630): **the one group told to the administrators alone** (owner
+    2026-12-23). `HouseholdMessages.isRain` is the one rule, asked in four places, and **each of them is an exclusion
+    nothing but a test holds**: `isTexted` (never texted), `WebPushHouseholdTransport.recipientsOf` (role `admin` and
+    switched on, at home or not; none is nobody, never the members at home), `DiscordBotService.sendHouseholdMessage` (the
+    technical channel, never the household one) and `PushPayload.pageOf` (`/weather` without an `acknowledgePath`). A new
+    rain event left out of `isRain` would be texted and pushed to the household. **All watched openings closed is
+    `openingsKnown` true without `devices`** - the SDK never writes an empty list; ask `openingsKnown` first, a missing one
+    adds nothing. `devices` are named as the publisher names them (English registry names, `(?)` for an unknown state);
+    the title of `room opening open rain` is the one of the cold (`openingTitle`). In `rain over` `openSince` is the start
+    of the rain and `occurredAt` its last rise: the same minute leaves the time out. Tags `rain-<deviceId>` (the end
+    replaces the start silently, `isQuiet`) and `rain-opening-<deviceId>`. Smoke test by the three event values,
+    `sms=true` refused. Must run before weather-service publishes.
   - **Every transport is tried, all at once, and a failed one fails nothing else**
     (`HouseholdDispatcher`, `flatMap`): logged at ERROR with the transport named. At once and not
     in series: Discord retrying for over a minute must not hold back the SMS and the push. The
