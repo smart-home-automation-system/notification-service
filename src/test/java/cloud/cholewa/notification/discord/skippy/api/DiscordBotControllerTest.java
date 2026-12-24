@@ -216,7 +216,8 @@ class DiscordBotControllerTest {
             HouseholdEvent.RAIN_STARTED, HouseholdEvent.RAIN_OVER, HouseholdEvent.ROOM_OPENING_OPEN_RAIN);
         assertThat(sent.getAllValues()).extracting(HouseholdMessage::title)
             .containsExactly("Deszcz", "Deszcz", "Okno: salon");
-        assertThat(sent.getAllValues().get(0).text()).startsWith("Zaczęło padać o ").endsWith(" Otwarte: Window, Door.");
+        assertThat(sent.getAllValues().get(0).text())
+            .startsWith("Zaczęło padać o ").endsWith(" Otwarte: okno główne (sypialnia), okno lewe (kino).");
         assertThat(sent.getAllValues().get(1).text())
             .startsWith("Przestało padać o ").endsWith(" - spadło 2,3 mm w 1 h 10 min.");
         assertThat(sent.getAllValues().get(2).text()).isEqualTo("Otwarte, a pada - zamknij je.");

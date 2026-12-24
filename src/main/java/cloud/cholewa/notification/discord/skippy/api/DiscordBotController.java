@@ -191,7 +191,7 @@ public class DiscordBotController {
             .occurredAt(LocalDateTime.now(ZoneId.systemDefault()))
             .reminder(0)
             .openingsKnown(true)
-            .devices(List.of("Window", "Door"))
+            .devices(List.of("Bedroom window main: bedroom", "Cinema window left: cinema"))
             .build();
     }
 
