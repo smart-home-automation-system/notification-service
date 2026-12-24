@@ -73,6 +73,26 @@ class HouseholdNotificationReaderTest {
         assertThat(notification.getTemperature()).isEqualTo(95.5);
     }
 
+    //HAS-636: what weather-service publishes - an older SDK refused the whole message of an event it did not know; all
+    //openings closed is openingsKnown without a list
+    @Test
+    void should_read_the_events_of_the_rain() {
+        final HouseholdNotification started = reader.read("""
+            {"event":"rain started","subject":"Weather station","deviceId":76,"occurredAt":"2026-12-24T13:05:00",
+             "reminder":0,"openingsKnown":true}""");
+        final HouseholdNotification over = reader.read("""
+            {"event":"rain over","subject":"Weather station","deviceId":76,"occurredAt":"2026-12-24T14:15:00",
+             "reminder":0,"openSince":"2026-12-24T13:05:00","rainfall":2.3}""");
+        final HouseholdNotification opening = reader.read("""
+            {"event":"room opening open rain","subject":"Window","deviceId":162,"occurredAt":"2026-12-24T13:20:00",
+             "reminder":0,"room":"living room"}""");
+
+        assertThat(HouseholdMessages.of(started).text()).isEqualTo("Zaczęło padać o 13:05. Pilnowane okna są zamknięte.");
+        assertThat(HouseholdMessages.of(over).text())
+            .isEqualTo("Przestało padać o 14:15 - spadło 2,3 mm w 1 h 10 min.");
+        assertThat(HouseholdMessages.of(opening).title()).isEqualTo("Okno: salon");
+    }
+
     //HAS-462: the room of a fire alarm, the old spelling of hall up included
     @Test
     void should_read_the_room_of_a_fire_alarm() {

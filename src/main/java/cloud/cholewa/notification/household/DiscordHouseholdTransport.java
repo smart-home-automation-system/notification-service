@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 //leaves the footer as it was: the message never waits for it, nor fails because of it. The smog (HAS-430) is never
 //texted, so its footer names nobody. The doorbell and the gate (HAS-451) go to the intercom channel alone, never
 //texted either; of a garage gate (HAS-472) and of the driveway gate (HAS-551) the first message of an alarm names the
-//members texted for it
+//members texted for it. The rain (HAS-636) goes to the technical channel, never texted
 @Component
 @RequiredArgsConstructor
 public class DiscordHouseholdTransport implements HouseholdTransport {

@@ -50,8 +50,12 @@ public class DiscordBotService {
     }
 
     //the household channel (HAS-274): the device as the title, the Polish text inside, the time of the house in the
-    //footer, the bar colored by the event - the doorbell and the gate (HAS-451) the same on the intercom channel
+    //footer, the bar colored by the event - the doorbell and the gate (HAS-451) the same on the intercom channel, the
+    //rain (HAS-636), told to the administrators alone, on the technical one
     public Mono<Void> sendHouseholdMessage(final HouseholdNotification notification, final HouseholdMessage message) {
+        if (HouseholdMessages.isRain(notification)) {
+            return post(alertsChannelId, "Rain", () -> toRequest(message));
+        }
         final boolean intercom = HouseholdMessages.isIntercom(notification);
         return post(intercom ? intercomChannelId : householdChannelId, intercom ? "Intercom" : "Household",
             () -> toRequest(message));

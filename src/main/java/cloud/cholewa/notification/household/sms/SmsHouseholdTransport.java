@@ -35,6 +35,8 @@ import java.util.List;
  * <p>
  * Of the driveway gate left open (HAS-551) only the first message of the alarm, to the members named for a garage alarm
  * at home or not, its title first; a repeat and the end never.
+ * <p>
+ * The rain (HAS-636, owner 2026-12-23) is never texted.
  */
 @Slf4j
 class SmsHouseholdTransport implements HouseholdTransport {

@@ -183,6 +183,57 @@ class WebPushHouseholdTransportTest {
         verifyNoInteractions(presentMembers);
     }
 
+    //HAS-636: the rain reaches the administrators alone - switched on, at home or not, never a resident; the end
+    //replaces the start silently, an opening has a tag of its own and sounds; each opens the weather page
+    @Test
+    void should_push_the_rain_to_the_switched_on_administrators_alone() {
+        final HouseholdNotification started = rain(HouseholdEvent.RAIN_STARTED, 76L);
+        final HouseholdNotification over = rain(HouseholdEvent.RAIN_OVER, 76L);
+        final HouseholdNotification opening = rain(HouseholdEvent.ROOM_OPENING_OPEN_RAIN, 162L);
+        when(registry.members()).thenReturn(Mono.just(List.of(
+            new HouseholdRegistryClient.Member("Ola", "+48500000001", true, "resident"),
+            new HouseholdRegistryClient.Member("Jan", "+48500000002", false, "admin"),
+            new HouseholdRegistryClient.Member("Ewa", null, true, "admin"))));
+        when(subscriptions.ofMembers(List.of("Ewa"))).thenReturn(Mono.just(List.of(subscription(APPLE))));
+        when(sender.send(any(), any(), any())).thenReturn(Mono.just(WebPushSender.Outcome.DELIVERED));
+
+        for (final HouseholdNotification rain : List.of(started, over, opening)) {
+            assertThat(sut.carries(rain)).isTrue();
+            sut.deliver(rain, HouseholdMessages.of(rain)).as(StepVerifier::create).verifyComplete();
+        }
+
+        final ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
+        verify(sender, times(3)).send(any(), any(), payload.capture());
+        verify(subscriptions, times(3)).ofMembers(List.of("Ewa"));
+        final List<JsonNode> shown = payload.getAllValues().stream()
+            .map(bytes -> jsonMapper.readTree(bytes).get("notification"))
+            .toList();
+        assertThat(shown).extracting(node -> node.get("tag").asString())
+            .containsExactly("rain-76", "rain-76", "rain-opening-162");
+        assertThat(shown).extracting(node -> node.get("renotify").asBoolean()).containsExactly(true, false, true);
+        assertThat(shown).extracting(node -> node.get("requireInteraction").asBoolean()).containsExactly(true, false, true);
+        assertThat(shown).extracting(node -> node.get("data").get("path").asString()).containsOnly("/weather");
+        verifyNoInteractions(presentMembers);
+    }
+
+    //no administrator switched on is nobody to reach - never the members at home instead
+    @Test
+    void should_push_the_rain_to_nobody_without_an_administrator() {
+        final HouseholdNotification started = rain(HouseholdEvent.RAIN_STARTED, 76L);
+        when(registry.members()).thenReturn(Mono.just(List.of(
+            new HouseholdRegistryClient.Member("Ola", null, true, "resident"))));
+
+        sut.deliver(started, HouseholdMessages.of(started)).as(StepVerifier::create).verifyComplete();
+
+        verifyNoInteractions(presentMembers, subscriptions, sender);
+    }
+
+    private static HouseholdNotification rain(final HouseholdEvent event, final long deviceId) {
+        return HouseholdNotification.builder()
+            .event(event).subject("Weather station").deviceId(deviceId)
+            .occurredAt(LocalDateTime.of(2026, 12, 24, 13, 5)).reminder(0).build();
+    }
+
     //HAS-462: a fire alarm reaches every switched-on member, at home or not, sounds and stays on the screen; its end
     //replaces it on the same tag, silently
     @Test

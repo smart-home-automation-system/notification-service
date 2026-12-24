@@ -67,6 +67,12 @@ import java.util.Optional;
  * session - the stove lit, the cabin ready, the cabin not warming up. Told as "Sauna" whatever the subject, with the
  * temperature of the cabin at the event in the decimal comma; a message without it is still worded. Lit in orange,
  * ready in green, not warming up in amber. Never texted.
+ *
+ * <p>The rain (HAS-636, smart-home-sdk 1.33.0, published by weather-service - HAS-638, HAS-639): told to the
+ * administrators alone (owner, 2026-12-23), by push and on the technical channel of Discord, never texted. The start
+ * names the watched openings left open as the publisher names them, the end the amount and how long it rained; an
+ * opening opened while it rains is titled as the one left open in the cold. The start in blue, an opening in red, the
+ * end in green.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class HouseholdMessages {
@@ -116,6 +122,11 @@ public final class HouseholdMessages {
     static final int SAUNA_READY_COLOR = 0x2ECC71;
     static final int SAUNA_HEATING_STALLED_COLOR = 0xF39C12;
     static final String SAUNA_TITLE = "Sauna";
+    //the rain (HAS-636): what happens outside, an opening asking to be closed, and the end
+    static final int RAIN_STARTED_COLOR = 0x3498DB;
+    static final int RAIN_OPENING_COLOR = 0xE74C3C;
+    static final int RAIN_OVER_COLOR = 0x2ECC71;
+    static final String RAIN_TITLE = "Deszcz";
     private static final Locale POLISH = Locale.forLanguageTag("pl");
     //the clock the publishers stamp occurredAt and openSince with
     private static final ZoneId HOUSE = ZoneId.of("Europe/Warsaw");
@@ -143,6 +154,7 @@ public final class HouseholdMessages {
         "window", "Okno");
 
     private static final DateTimeFormatter TIME_OF_THE_HOUSE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
 
     public static HouseholdMessage of(final HouseholdNotification notification) {
         final String footer = notification.getOccurredAt().format(TIME_OF_THE_HOUSE);
@@ -163,6 +175,9 @@ public final class HouseholdMessages {
         }
         if (isSauna(notification)) {
             return sauna(notification, footer);
+        }
+        if (isRain(notification)) {
+            return rain(notification, footer);
         }
         return polishNameOf(notification.getSubject())
             .map(name -> named(notification, name, footer))
@@ -197,6 +212,7 @@ public final class HouseholdMessages {
                 loadShedding(notification, footer);
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
             case SAUNA_STARTED, SAUNA_READY, SAUNA_HEATING_STALLED -> sauna(notification, footer);
+            case RAIN_STARTED, RAIN_OVER, ROOM_OPENING_OPEN_RAIN -> rain(notification, footer);
         };
     }
 
@@ -256,6 +272,7 @@ public final class HouseholdMessages {
                 loadShedding(notification, footer);
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> roomOpening(notification, footer);
             case SAUNA_STARTED, SAUNA_READY, SAUNA_HEATING_STALLED -> sauna(notification, footer);
+            case RAIN_STARTED, RAIN_OVER, ROOM_OPENING_OPEN_RAIN -> rain(notification, footer);
         };
     }
 
@@ -355,13 +372,13 @@ public final class HouseholdMessages {
      * (HAS-546) only the first message of the alarm, to the members named for it at home or not - a repeat and the end
      * never. Of the driveway gate left open (HAS-551, owner 2026-11-28 - as a garage alarm) only the first message of
      * the alarm, to the members named for a garage alarm at home or not - a repeat and the end never. The sauna
-     * (HAS-590) never.
+     * (HAS-590) and the rain (HAS-636) never.
      */
     public static boolean isTexted(final HouseholdNotification notification) {
         if (isGarageAlarm(notification) || isRoomOpeningAlarm(notification) || isDrivewayGateAlarm(notification)) {
             return Integer.valueOf(0).equals(notification.getReminder());
         }
-        return !isSmog(notification) && !isIntercom(notification) && !isSauna(notification)
+        return !isSmog(notification) && !isIntercom(notification) && !isSauna(notification) && !isRain(notification)
             && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_OVER
             && notification.getEvent() != HouseholdEvent.LOAD_SHEDDING_DEVICE_CUT
             && notification.getEvent() != HouseholdEvent.ROOM_OPENING_CLOSED;
@@ -391,6 +408,56 @@ public final class HouseholdMessages {
         };
     }
 
+    /**
+     * The rain started, over, or an opening opened while it rains (HAS-636, owner 2026-12-23): the events told to the
+     * administrators of the household alone - asked by every transport for who gets it and by Discord for the channel.
+     */
+    public static boolean isRain(final HouseholdNotification notification) {
+        return notification.getEvent() == HouseholdEvent.RAIN_STARTED
+            || notification.getEvent() == HouseholdEvent.RAIN_OVER
+            || notification.getEvent() == HouseholdEvent.ROOM_OPENING_OPEN_RAIN;
+    }
+
+    private static HouseholdMessage rain(final HouseholdNotification notification, final String footer) {
+        return switch (notification.getEvent()) {
+            case ROOM_OPENING_OPEN_RAIN -> new HouseholdMessage(openingTitle(notification),
+                "Otwarte, a pada - zamknij je.", footer, RAIN_OPENING_COLOR);
+            case RAIN_OVER -> new HouseholdMessage(RAIN_TITLE,
+                "Przestało padać o " + notification.getOccurredAt().format(HOUR) + rained(notification) + ".", footer,
+                RAIN_OVER_COLOR);
+            default -> new HouseholdMessage(RAIN_TITLE,
+                "Zaczęło padać o " + notification.getOccurredAt().format(HOUR) + "." + openings(notification), footer,
+                RAIN_STARTED_COLOR);
+        };
+    }
+
+    //the watched openings as the publisher names them; an empty list never travels, so all closed is a read that
+    //succeeded without names - and a message that says nothing of the read says nothing of the openings
+    private static String openings(final HouseholdNotification notification) {
+        if (notification.getOpeningsKnown() == null) {
+            return "";
+        }
+        if (Boolean.FALSE.equals(notification.getOpeningsKnown())) {
+            return " Stanu okien nie udało się odczytać.";
+        }
+        final List<String> open = devicesOf(notification);
+        return open.isEmpty() ? " Pilnowane okna są zamknięte." : " Otwarte: " + String.join(", ", open) + ".";
+    }
+
+    //" - spadło 2,3 mm w 1 h 10 min" - what the message carries of the two; the start and the last rise of the gauge
+    //may be one moment, and a rain of no time has only its amount
+    private static String rained(final HouseholdNotification notification) {
+        final Optional<String> time = sinceOpen(notification)
+            .map(Duration::toMinutes)
+            .filter(minutes -> minutes > 0)
+            .map(HouseholdMessages::minutesAndHours);
+        return Optional.ofNullable(notification.getRainfall())
+            .map(amount -> String.format(POLISH, " - spadło %.1f mm", amount)
+                + time.map(lasted -> " w " + lasted).orElse(""))
+            .or(() -> time.map(lasted -> " - padało " + lasted))
+            .orElse("");
+    }
+
     //a room opening left open in the cold, or closed after it (HAS-546)
     public static boolean isRoomOpening(final HouseholdNotification notification) {
         return isRoomOpeningAlarm(notification) || notification.getEvent() == HouseholdEvent.ROOM_OPENING_CLOSED;
@@ -403,14 +470,7 @@ public final class HouseholdMessages {
 
     //"Drzwi: sanktuarium" - the room after a colon needs no case; "otwarte" and "zamknij je" fit the door and the window
     private static HouseholdMessage roomOpening(final HouseholdNotification notification, final String footer) {
-        final String sensor = Optional.ofNullable(notification.getSubject())
-            .map(String::strip)
-            .filter(name -> !name.isEmpty())
-            .map(name -> OPENING_NAMES.getOrDefault(name.toLowerCase(Locale.ROOT), name))
-            .orElse(ROOM_OPENING_TITLE);
-        final String title = Optional.ofNullable(notification.getRoom())
-            .map(room -> sensor + ": " + roomInPolish(room))
-            .orElse(sensor);
+        final String title = openingTitle(notification);
         if (notification.getEvent() == HouseholdEvent.ROOM_OPENING_CLOSED) {
             return new HouseholdMessage(title,
                 openFor(notification).map(time -> "Zamknięte po " + time + ".").orElse("Zamknięte."), footer,
@@ -419,6 +479,17 @@ public final class HouseholdMessages {
         final String open = openFor(notification).map(time -> "Otwarte od " + time).orElse("Otwarte");
         return new HouseholdMessage(title, open + temperature(notification) + " - zamknij je." + repeat(notification),
             footer, ROOM_OPENING_ALARM_COLOR);
+    }
+
+    private static String openingTitle(final HouseholdNotification notification) {
+        final String sensor = Optional.ofNullable(notification.getSubject())
+            .map(String::strip)
+            .filter(name -> !name.isEmpty())
+            .map(name -> OPENING_NAMES.getOrDefault(name.toLowerCase(Locale.ROOT), name))
+            .orElse(ROOM_OPENING_TITLE);
+        return Optional.ofNullable(notification.getRoom())
+            .map(room -> sensor + ": " + roomInPolish(room))
+            .orElse(sensor);
     }
 
     //the start and the end of an alarm of a fire detector (HAS-462)
@@ -520,10 +591,13 @@ public final class HouseholdMessages {
     //how long it stands open: from openSince to the moment of the message, both in the time of the house - compared as
     //instants of its zone, so the night the clocks change counts the hour that was or was not
     private static Optional<String> openFor(final HouseholdNotification notification) {
+        return sinceOpen(notification).map(open -> minutesAndHours(open.toMinutes()));
+    }
+
+    private static Optional<Duration> sinceOpen(final HouseholdNotification notification) {
         return Optional.ofNullable(notification.getOpenSince())
             .map(since -> Duration.between(since.atZone(HOUSE), notification.getOccurredAt().atZone(HOUSE)))
-            .filter(open -> !open.isNegative())
-            .map(open -> minutesAndHours(open.toMinutes()));
+            .filter(open -> !open.isNegative());
     }
 
     //"15 min", "2 h", "1 h 15 min"
