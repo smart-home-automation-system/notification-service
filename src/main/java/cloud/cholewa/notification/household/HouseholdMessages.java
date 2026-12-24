@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,7 +71,7 @@ import java.util.Optional;
  *
  * <p>The rain (HAS-636, smart-home-sdk 1.33.0, published by weather-service - HAS-638, HAS-639): told to the
  * administrators alone (owner, 2026-12-23), by push and on the technical channel of Discord, never texted. The start
- * names the watched openings left open as the publisher names them, the end the amount and how long it rained; an
+ * names the watched openings left open with their rooms in Polish, the end the amount and how long it rained; an
  * opening opened while it rains is titled as the one left open in the cold. The start in blue, an opening in red, the
  * end in green.
  */
@@ -147,11 +148,24 @@ public final class HouseholdMessages {
         "co detector", "Czujka czadu",
         "heat detector", "Czujka temperatury");
 
-    //the opening sensors of the registry are named by what they watch, in English (HAS-544: "Door"); both Polish names
-    //take the same forms - "otwarte", "zamknij je" - so any other name as it comes reads the same
+    //the opening sensors of the registry are named by what they watch, in English (HAS-544: "Door"), most of them with
+    //their room in front (HAS-636: "Bedroom window main"), which is left out here; every Polish name takes the same
+    //forms - "otwarte", "zamknij je" - so any other name as it comes reads the same
     private static final Map<String, String> OPENING_NAMES = Map.of(
         "door", "Drzwi",
-        "window", "Okno");
+        "window", "Okno",
+        "window main", "Okno główne",
+        "window second", "Okno drugie",
+        "window left", "Okno lewe",
+        "window right", "Okno prawe",
+        "roof window", "Okno dachowe",
+        "roof window front", "Okno dachowe przednie",
+        "roof window rear", "Okno dachowe tylne");
+
+    //an opening in the devices of the start of the rain (HAS-636): "Cinema window left: cinema", " (?)" after it when
+    //its state is not known
+    private static final String ROOM_SEPARATOR = ": ";
+    private static final String UNKNOWN_STATE = " (?)";
 
     private static final DateTimeFormatter TIME_OF_THE_HOUSE = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
@@ -431,7 +445,7 @@ public final class HouseholdMessages {
         };
     }
 
-    //the watched openings as the publisher names them; an empty list never travels, so all closed is a read that
+    //the watched openings left open; an empty list never travels, so all closed is a read that
     //succeeded without names - and a message that says nothing of the read says nothing of the openings
     private static String openings(final HouseholdNotification notification) {
         if (notification.getOpeningsKnown() == null) {
@@ -440,8 +454,40 @@ public final class HouseholdMessages {
         if (Boolean.FALSE.equals(notification.getOpeningsKnown())) {
             return " Stanu okien nie udało się odczytać.";
         }
-        final List<String> open = devicesOf(notification);
+        final List<String> open = devicesOf(notification).stream().map(HouseholdMessages::openingInPolish).toList();
         return open.isEmpty() ? " Pilnowane okna są zamknięte." : " Otwarte: " + String.join(", ", open) + ".";
+    }
+
+    //"Cinema window left: cinema" - "okno lewe (kino)"; a room this version does not know leaves the whole name as it comes
+    private static String openingInPolish(final String device) {
+        if (device.endsWith(UNKNOWN_STATE)) {
+            return openingInPolish(device.substring(0, device.length() - UNKNOWN_STATE.length())) + UNKNOWN_STATE;
+        }
+        final int separator = device.lastIndexOf(ROOM_SEPARATOR);
+        if (separator < 0) {
+            return openingInSentence(device, null);
+        }
+        return roomOf(device.substring(separator + ROOM_SEPARATOR.length()))
+            .map(room -> openingInSentence(device.substring(0, separator), room) + " (" + roomInPolish(room) + ")")
+            .orElse(device);
+    }
+
+    private static String openingInSentence(final String name, final RoomName room) {
+        return openingName(name, room).map(polish -> polish.toLowerCase(POLISH)).orElse(name);
+    }
+
+    //"Bedroom window main" of the bedroom is "Okno główne" - the room is told beside the name, never twice
+    private static Optional<String> openingName(final String name, final RoomName room) {
+        final String opening = name.toLowerCase(Locale.ROOT);
+        final String roomInFront = room == null ? "" : room.getValue() + " ";
+        return Optional.ofNullable(OPENING_NAMES.get(
+            opening.startsWith(roomInFront) ? opening.substring(roomInFront.length()) : opening));
+    }
+
+    private static Optional<RoomName> roomOf(final String value) {
+        return Arrays.stream(RoomName.values())
+            .filter(room -> room.getValue().equals(value))
+            .findFirst();
     }
 
     //" - spadło 2,3 mm w 1 h 10 min" - what the message carries of the two; the start and the last rise of the gauge
@@ -485,7 +531,7 @@ public final class HouseholdMessages {
         final String sensor = Optional.ofNullable(notification.getSubject())
             .map(String::strip)
             .filter(name -> !name.isEmpty())
-            .map(name -> OPENING_NAMES.getOrDefault(name.toLowerCase(Locale.ROOT), name))
+            .map(name -> openingName(name, notification.getRoom()).orElse(name))
             .orElse(ROOM_OPENING_TITLE);
         return Optional.ofNullable(notification.getRoom())
             .map(room -> sensor + ": " + roomInPolish(room))

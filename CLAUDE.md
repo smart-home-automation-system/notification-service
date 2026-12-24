@@ -276,7 +276,11 @@ review.
     technical channel, never the household one) and `PushPayload.pageOf` (`/weather` without an `acknowledgePath`). A new
     rain event left out of `isRain` would be texted and pushed to the household. **All watched openings closed is
     `openingsKnown` true without `devices`** - the SDK never writes an empty list; ask `openingsKnown` first, a missing one
-    adds nothing. `devices` are named as the publisher names them (English registry names, `(?)` for an unknown state);
+    adds nothing. **An item of `devices` is `<registry name>: <room>`** (owner 2026-12-24: a list of windows without rooms
+    says nothing), the room as `RoomName` spells it, ` (?)` after it for an unknown state, 50 characters at most (the SDK):
+    `Cinema window left: cinema` is told as `okno lewe (kino)` (`openingInPolish`); an unknown room leaves the item as it
+    comes. The registry names most sensors with their room in front - `openingName` leaves it out, in the titles too - and
+    a new sensor of another name needs its Polish in `OPENING_NAMES`;
     the title of `room opening open rain` is the one of the cold (`openingTitle`). In `rain over` `openSince` is the start
     of the rain and `occurredAt` its last rise: the same minute leaves the time out. Tags `rain-<deviceId>` (the end
     replaces the start silently, `isQuiet`) and `rain-opening-<deviceId>`. Smoke test by the three event values,

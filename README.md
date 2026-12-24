@@ -93,14 +93,14 @@ Polish names, whatever the case of the registry name (`Washing machine` - `Pralk
 | `load shedding device running` (since HAS-522) | title `Praca na baterii`: `Wciąż pracuje: Zmywarka. Zatrzymaj je, jeśli możesz - zostanie wyłączone, gdy skończy pracę.`; more loads `Wciąż pracują: ... - zostaną wyłączone, gdy skończą pracę.` | amber |
 | `load shedding over` (since HAS-522) | title `Prąd z sieci wrócił`: `Urządzenia znów włączone: Czajnik, Pralka.` | green |
 | `load shedding device cut` (since HAS-566) | title `Praca na baterii`: `Wyłączone po zakończeniu pracy: Zmywarka.` (more loads after commas; none named `Urządzenie wyłączone po zakończeniu pracy.`) | blue |
-| `room opening open cold` (since HAS-546, published by heating-service) | title `Drzwi: sanktuarium` (the sensor - `Door` / `Window` by their Polish names, any other name as it comes - and its room in Polish): `Otwarte od 15 min, a na zewnątrz 7,5 °C - zamknij je.`; a repeat ends `(przypomnienie <n>)` | red |
+| `room opening open cold` (since HAS-546, published by heating-service) | title `Drzwi: sanktuarium` (the sensor by its Polish name, the room in front of it left out - `Bedroom window main` is `Okno główne` -, a name not known as it comes; then its room in Polish): `Otwarte od 15 min, a na zewnątrz 7,5 °C - zamknij je.`; a repeat ends `(przypomnienie <n>)` | red |
 | `room opening closed` (since HAS-546) | title `Drzwi: sanktuarium`: `Zamknięte po 42 min.` | green |
 | `driveway gate open long` (since HAS-551, published by gate-service) | title `Brama wjazdowa` (never the registry name of the gate): `Otwarta od 30 min - zamknij ją.`; a repeat ends `(przypomnienie <n>)` | red |
 | `driveway gate closed` (since HAS-551) | title `Brama wjazdowa`: `Zamknięta po 42 min.` | green |
 | `sauna started` (since HAS-590, published by sauna-service) | title `Sauna`: `Sauna rozpalona - w kabinie 32,5 °C.` (without a temperature `Sauna rozpalona.`) | orange |
 | `sauna ready` (since HAS-590) | title `Sauna`: `Sauna gotowa - w kabinie 72,0 °C.` | green |
 | `sauna heating stalled` (since HAS-590) | title `Sauna`: `Sauna się nie nagrzewa (w kabinie 41,0 °C) - dołóż do pieca albo sprawdź drzwi.` | amber |
-| `rain started` (since HAS-636, published by weather-service) | title `Deszcz`: `Zaczęło padać o 13:05. Otwarte: Window, Door.`; all watched openings closed `... Pilnowane okna są zamknięte.`; a read that failed `... Stanu okien nie udało się odczytać.`; nothing added when the message says nothing of them | blue |
+| `rain started` (since HAS-636, published by weather-service) | title `Deszcz`: `Zaczęło padać o 13:05. Otwarte: okno główne (sypialnia), okno lewe (kino).`; all watched openings closed `... Pilnowane okna są zamknięte.`; a read that failed `... Stanu okien nie udało się odczytać.`; nothing added when the message says nothing of them | blue |
 | `rain over` (since HAS-636) | title `Deszcz`: `Przestało padać o 14:15 - spadło 2,3 mm w 1 h 10 min.` (without the amount `... - padało 1 h 10 min.`, without the time `... - spadło 2,3 mm.`) | green |
 | `room opening open rain` (since HAS-636) | title `Okno: salon` (as `room opening open cold`): `Otwarte, a pada - zamknij je.` | red |
 
@@ -177,7 +177,10 @@ administrators of the household alone** (owner, 2026-12-23): **pushed to the mem
 `alerts`, not the household one, and **never texted**. Tag `rain-<deviceId>`: the end replaces the start on the phone,
 silently; `rain-opening-<deviceId>` for an opening opened while it rains, beside the alarm of the cold of the same
 sensor. A tap opens the page of `acknowledgePath`, without one the weather page (`/weather`). The fields each text uses:
-`rain started` - `occurredAt` (the start), `openingsKnown`, `devices` (the open openings as the publisher names them;
+`rain started` - `occurredAt` (the start), `openingsKnown`, `devices` (the open openings, each
+`<registry name>: <room>` with the room as `RoomName` spells it - `Cinema window left: cinema` - told as
+`okno lewe (kino)`; ` (?)` after it for a state not known; 50 characters at most together, a longer one is refused with the
+whole message; a name without a room, or with one this version does not know, is still told;
 `openingsKnown` true without `devices` is all closed); `rain over` - `occurredAt` (the last rise of the gauge),
 `openSince` (the start of the rain), `rainfall` (mm); `room opening open rain` - `subject` (the sensor), `room`.
 

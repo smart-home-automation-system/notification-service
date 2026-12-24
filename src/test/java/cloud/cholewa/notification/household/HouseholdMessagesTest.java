@@ -580,19 +580,50 @@ class HouseholdMessagesTest {
         assertThat(HouseholdMessages.isSauna(notification("Dryer", HouseholdEvent.APPLIANCE_FINISHED, 0))).isFalse();
     }
 
-    //HAS-636: the start of the rain with what is known of the watched openings - named as the publisher names them, all
+    //HAS-636: the start of the rain with what is known of the watched openings - those open with their rooms, all
     //closed (an empty list never travels), a read that failed, and a message that says nothing of them
     @Test
     void should_word_the_start_of_the_rain_with_the_watched_openings() {
-        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(true).devices(List.of("Window", "Door (?)"))))
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(true)
+            .devices(List.of("Window: living room", "Door: sanctum (?)"))))
             .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::footer, HouseholdMessage::color)
-            .containsExactly("Deszcz", "Zaczęło padać o 19:05. Otwarte: Window, Door (?).", "24.10.2026 19:05",
+            .containsExactly("Deszcz", "Zaczęło padać o 19:05. Otwarte: okno (salon), drzwi (sanktuarium) (?).", "24.10.2026 19:05",
                 HouseholdMessages.RAIN_STARTED_COLOR);
         assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(true)).text())
             .isEqualTo("Zaczęło padać o 19:05. Pilnowane okna są zamknięte.");
         assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(false)).text())
             .isEqualTo("Zaczęło padać o 19:05. Stanu okien nie udało się odczytać.");
         assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED)).text()).isEqualTo("Zaczęło padać o 19:05.");
+    }
+
+    //the nine watched openings as the registry names them, then an opening without a room, of another name, or of a room
+    //this version does not know
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Bedroom door: bedroom|drzwi (sypialnia)", "Bedroom window main: bedroom|okno główne (sypialnia)",
+        "Bedroom window second: bedroom (?)|okno drugie (sypialnia) (?)",
+        "Wardrobe roof window front: wardrobe|okno dachowe przednie (garderoba)",
+        "Wardrobe roof window rear: wardrobe|okno dachowe tylne (garderoba)",
+        "Livia roof window: livia|okno dachowe (pokój Livii)",
+        "Bathroom up roof window: bathroom up|okno dachowe (łazienka na piętrze)",
+        "Cinema window left: cinema|okno lewe (kino)", "Cinema window right: cinema|okno prawe (kino)",
+        "Window|okno", "window: bathroom up|okno (łazienka na piętrze)", "Door (?)|drzwi (?)", "Roof: loft|Roof (strych)",
+        "Window: winter garden|Window: winter garden", "Window: |Window:"})
+    void should_name_an_open_opening_with_what_it_knows_of_it(final String device, final String named) {
+        assertThat(HouseholdMessages.of(
+            rain(HouseholdEvent.RAIN_STARTED).openingsKnown(true).devices(List.of(device))).text())
+            .isEqualTo("Zaczęło padać o 19:05. Otwarte: " + named + ".");
+    }
+
+    //the title of an opening opened while it rains tells its room once
+    @Test
+    void should_title_an_opening_named_with_its_room_by_the_room_alone() {
+        final HouseholdNotification opened = rain(HouseholdEvent.ROOM_OPENING_OPEN_RAIN)
+            .subject("Bedroom window main").room(RoomName.BEDROOM);
+
+        assertThat(HouseholdMessages.of(opened).title()).isEqualTo("Okno główne: sypialnia");
+        assertThat(HouseholdMessages.of(opened.subject("Bedroom hatch")).title()).isEqualTo("Bedroom hatch: sypialnia");
+        assertThat(HouseholdMessages.of(opened.subject("Bedroom door").room(null)).title()).isEqualTo("Bedroom door");
     }
 
     //the end with the amount in the decimal comma and how long it rained; what the message does not carry is left out,
