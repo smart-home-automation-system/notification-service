@@ -14,7 +14,7 @@ import cloud.cholewa.notification.household.HouseholdMessages;
  * What the installed application receives (HAS-276), in the shape the service worker of Angular shows
  * by itself: {@code {"notification": {title, body, tag, data}}} - the worker calls {@code showNotification}
  * with it and, on a tap, opens {@code data.onActionClick.default.url} (the page where the household
- * acknowledges, or the start page). The application (HAS-284) therefore needs no worker of its own.
+ * acknowledges, or the start page - the weather page for the rain, HAS-636). The application (HAS-284) therefore needs no worker of its own.
  * <p>
  * {@code tag} is {@code appliance-<deviceId>}: a reminder replaces the notification of the same appliance
  * on the phone instead of stacking under it, and so does the acknowledgement. The words are those of
@@ -23,6 +23,7 @@ import cloud.cholewa.notification.household.HouseholdMessages;
 final class PushPayload {
 
     static final String START_PAGE = "/";
+    static final String WEATHER_PAGE = "/weather";
 
     private PushPayload() {
     }
@@ -50,6 +51,10 @@ final class PushPayload {
             case ROOM_OPENING_OPEN_COLD, ROOM_OPENING_CLOSED -> "room-opening-";
             //one notification of a session of the sauna on the phone (HAS-590): ready or not warming up replaces the start
             case SAUNA_STARTED, SAUNA_READY, SAUNA_HEATING_STALLED -> "sauna-";
+            //the end of the rain replaces its start (HAS-636); an opening opened while it rains has a tag of its own,
+            //so neither hides the other, nor the alarm of the cold of the same sensor
+            case RAIN_STARTED, RAIN_OVER -> "rain-";
+            case ROOM_OPENING_OPEN_RAIN -> "rain-opening-";
         };
         return kind + notification.getDeviceId();
     }
@@ -74,7 +79,7 @@ final class PushPayload {
     }
 
     static byte[] of(final HouseholdNotification notification, final HouseholdMessage message, final JsonMapper jsonMapper) {
-        final String path = notification.getAcknowledgePath() == null ? START_PAGE : notification.getAcknowledgePath();
+        final String path = pageOf(notification);
 
         final Map<String, Object> data = new LinkedHashMap<>();
         data.put("path", path);
@@ -95,13 +100,22 @@ final class PushPayload {
         return jsonMapper.writeValueAsBytes(Map.of("notification", shown));
     }
 
-    //what nobody has to act on: the acknowledgement, and the end of the smog (HAS-430), of a fire alarm (HAS-462) or of
-    //load shedding (HAS-522) -
+    //the page the publisher names; without one the rain (HAS-636) opens the weather page, everything else the start page
+    private static String pageOf(final HouseholdNotification notification) {
+        if (notification.getAcknowledgePath() != null) {
+            return notification.getAcknowledgePath();
+        }
+        return HouseholdMessages.isRain(notification) ? WEATHER_PAGE : START_PAGE;
+    }
+
+    //what nobody has to act on: the acknowledgement, and the end of the smog (HAS-430), of a fire alarm (HAS-462), of
+    //load shedding (HAS-522) or of the rain (HAS-636) -
     //good news, it replaces the warning silently and goes by itself
     private static boolean isQuiet(final HouseholdNotification notification) {
         return notification.getEvent() == HouseholdEvent.APPLIANCE_ACKNOWLEDGED
             || notification.getEvent() == HouseholdEvent.SMOG_OVER
             || notification.getEvent() == HouseholdEvent.FIRE_ALARM_OVER
-            || notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_OVER;
+            || notification.getEvent() == HouseholdEvent.LOAD_SHEDDING_OVER
+            || notification.getEvent() == HouseholdEvent.RAIN_OVER;
     }
 }

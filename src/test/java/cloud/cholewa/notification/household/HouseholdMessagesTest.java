@@ -106,7 +106,7 @@ class HouseholdMessagesTest {
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
         "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "LOAD_SHEDDING_DEVICE_CUT",
         "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED",
-        "SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED"},
+        "SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED", "RAIN_STARTED", "RAIN_OVER", "ROOM_OPENING_OPEN_RAIN"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Dishwasher", event, 1));
@@ -122,7 +122,7 @@ class HouseholdMessagesTest {
         "GARAGE_GATE_OPEN_EMPTY_HOUSE", "GARAGE_GATE_OPEN_LONG", "GARAGE_GATE_CLOSED", "FIRE_ALARM", "FIRE_ALARM_OVER",
         "LOAD_SHEDDING_STARTED", "LOAD_SHEDDING_DEVICE_RUNNING", "LOAD_SHEDDING_OVER", "LOAD_SHEDDING_DEVICE_CUT",
         "ROOM_OPENING_OPEN_COLD", "ROOM_OPENING_CLOSED", "DRIVEWAY_GATE_OPEN_LONG", "DRIVEWAY_GATE_CLOSED",
-        "SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED"},
+        "SAUNA_STARTED", "SAUNA_READY", "SAUNA_HEATING_STALLED", "RAIN_STARTED", "RAIN_OVER", "ROOM_OPENING_OPEN_RAIN"},
         mode = EnumSource.Mode.EXCLUDE)
     void should_word_every_event_of_another_device(final HouseholdEvent event) {
         final HouseholdMessage message = HouseholdMessages.of(notification("Coffee machine", event, 1));
@@ -578,6 +578,69 @@ class HouseholdMessagesTest {
         assertThat(Set.of(HouseholdMessages.SAUNA_STARTED_COLOR, HouseholdMessages.SAUNA_READY_COLOR,
             HouseholdMessages.SAUNA_HEATING_STALLED_COLOR)).hasSize(3);
         assertThat(HouseholdMessages.isSauna(notification("Dryer", HouseholdEvent.APPLIANCE_FINISHED, 0))).isFalse();
+    }
+
+    //HAS-636: the start of the rain with what is known of the watched openings - named as the publisher names them, all
+    //closed (an empty list never travels), a read that failed, and a message that says nothing of them
+    @Test
+    void should_word_the_start_of_the_rain_with_the_watched_openings() {
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(true).devices(List.of("Window", "Door (?)"))))
+            .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::footer, HouseholdMessage::color)
+            .containsExactly("Deszcz", "Zaczęło padać o 19:05. Otwarte: Window, Door (?).", "24.10.2026 19:05",
+                HouseholdMessages.RAIN_STARTED_COLOR);
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(true)).text())
+            .isEqualTo("Zaczęło padać o 19:05. Pilnowane okna są zamknięte.");
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED).openingsKnown(false)).text())
+            .isEqualTo("Zaczęło padać o 19:05. Stanu okien nie udało się odczytać.");
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_STARTED)).text()).isEqualTo("Zaczęło padać o 19:05.");
+    }
+
+    //the end with the amount in the decimal comma and how long it rained; what the message does not carry is left out,
+    //and so is the time of a rain that started and rose last in the same minute
+    @Test
+    void should_word_the_end_of_the_rain_with_what_the_message_carries() {
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_OVER).rainfall(2.3).openSince(AT.minusMinutes(70))))
+            .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::color)
+            .containsExactly("Deszcz", "Przestało padać o 19:05 - spadło 2,3 mm w 1 h 10 min.",
+                HouseholdMessages.RAIN_OVER_COLOR);
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_OVER).rainfall(2.3)).text())
+            .isEqualTo("Przestało padać o 19:05 - spadło 2,3 mm.");
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_OVER).openSince(AT.minusMinutes(70))).text())
+            .isEqualTo("Przestało padać o 19:05 - padało 1 h 10 min.");
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_OVER).rainfall(0.1).openSince(AT)).text())
+            .isEqualTo("Przestało padać o 19:05 - spadło 0,1 mm.");
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.RAIN_OVER)).text()).isEqualTo("Przestało padać o 19:05.");
+    }
+
+    //an opening opened while it rains: the title of the one left open in the cold
+    @Test
+    void should_word_an_opening_opened_while_it_rains() {
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.ROOM_OPENING_OPEN_RAIN).subject("Window").room(RoomName.LIVING_ROOM)))
+            .extracting(HouseholdMessage::title, HouseholdMessage::text, HouseholdMessage::color)
+            .containsExactly("Okno: salon", "Otwarte, a pada - zamknij je.", HouseholdMessages.RAIN_OPENING_COLOR);
+        assertThat(HouseholdMessages.of(rain(HouseholdEvent.ROOM_OPENING_OPEN_RAIN).subject("Roof")).title())
+            .isEqualTo("Roof");
+    }
+
+    //the rain is never texted, and is neither of the intercom nor an alarm of the cold
+    @ParameterizedTest
+    @EnumSource(value = HouseholdEvent.class, names = {"RAIN_STARTED", "RAIN_OVER", "ROOM_OPENING_OPEN_RAIN"})
+    void should_never_text_the_rain(final HouseholdEvent event) {
+        assertThat(HouseholdMessages.isTexted(rain(event))).isFalse();
+        assertThat(HouseholdMessages.isRain(rain(event))).isTrue();
+        assertThat(HouseholdMessages.isIntercom(rain(event))).isFalse();
+        assertThat(HouseholdMessages.isRoomOpening(rain(event))).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = HouseholdEvent.class, names = {"RAIN_STARTED", "RAIN_OVER", "ROOM_OPENING_OPEN_RAIN"},
+        mode = EnumSource.Mode.EXCLUDE)
+    void should_take_no_other_event_for_the_rain(final HouseholdEvent event) {
+        assertThat(HouseholdMessages.isRain(notification("Dryer", event, 0))).isFalse();
+    }
+
+    private static HouseholdNotification rain(final HouseholdEvent event) {
+        return notification("Weather station", event, 0).deviceId(76L);
     }
 
     private static HouseholdNotification sauna(final HouseholdEvent event) {

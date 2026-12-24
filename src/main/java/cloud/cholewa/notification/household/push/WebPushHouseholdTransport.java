@@ -51,6 +51,9 @@ import java.util.List;
  * <p>
  * The three events of the sauna (HAS-590) go to every switched-on member, at home or not; one tag a session, so ready
  * or not warming up replaces the start.
+ * <p>
+ * The three events of the rain (HAS-636, owner 2026-12-23) go to the administrators of the registry alone - switched on,
+ * at home or not; no administrator is nobody to reach, never the members at home instead.
  */
 @Slf4j
 class WebPushHouseholdTransport implements HouseholdTransport {
@@ -111,16 +114,22 @@ class WebPushHouseholdTransport implements HouseholdTransport {
     }
 
     //the doorbell, a garage gate left open, a fire alarm, a room opening left open in the cold, the driveway gate left
-    //open and the sauna (HAS-590): everybody switched on in the registry; every other event: who is at home
+    //open and the sauna (HAS-590): everybody switched on in the registry; the rain (HAS-636): the administrators of them;
+    //every other event: who is at home
     private Mono<List<String>> recipientsOf(final HouseholdNotification notification) {
         return Mono.just(notification)
-            .filter(WebPushHouseholdTransport::toEverybody)
-            .flatMap(everybody -> registry.members())
+            .filter(WebPushHouseholdTransport::fromRegistry)
+            .flatMap(asked -> registry.members())
             .map(members -> members.stream()
                 .filter(HouseholdRegistryClient.Member::switchedOn)
+                .filter(member -> member.admin() || !HouseholdMessages.isRain(notification))
                 .map(HouseholdRegistryClient.Member::name)
                 .toList())
             .switchIfEmpty(Mono.defer(presentMembers::present));
+    }
+
+    private static boolean fromRegistry(final HouseholdNotification notification) {
+        return toEverybody(notification) || HouseholdMessages.isRain(notification);
     }
 
     private static boolean toEverybody(final HouseholdNotification notification) {

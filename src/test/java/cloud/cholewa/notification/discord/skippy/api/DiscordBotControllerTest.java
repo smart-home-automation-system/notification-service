@@ -167,10 +167,11 @@ class DiscordBotControllerTest {
     }
 
     //what the real path never texts - a load cut after its work, the end of load shedding (HAS-522, HAS-566), the
-    //sauna (HAS-590) - so its sample is refused with sms=true
+    //sauna (HAS-590), the rain (HAS-636) - so its sample is refused with sms=true
     @ParameterizedTest
     @ValueSource(strings = {
-        "load shedding device cut", "load shedding over", "sauna started", "sauna ready", "sauna heating stalled"})
+        "load shedding device cut", "load shedding over", "sauna started", "sauna ready", "sauna heating stalled",
+        "rain started", "rain over", "room opening open rain"})
     void should_refuse_to_text_a_sample_the_real_path_never_texts(final String event) {
         webTestClient.get().uri("/skippy?category=household&event=" + event + "&sms=true").exchange()
             .expectStatus().isBadRequest();
@@ -197,6 +198,28 @@ class DiscordBotControllerTest {
             "Sauna rozpalona - w kabinie 32,5 °C.",
             "Sauna gotowa - w kabinie 72,0 °C.",
             "Sauna się nie nagrzewa (w kabinie 41,0 °C) - dołóż do pieca albo sprawdź drzwi.");
+    }
+
+    //HAS-636: the samples of the rain, each as weather-service publishes one
+    @Test
+    void should_post_the_samples_of_the_rain() {
+        when(discordBotService.sendHouseholdMessage(any(), any())).thenReturn(Mono.empty());
+
+        webTestClient.get().uri("/skippy?category=household&event=rain started").exchange().expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=rain over").exchange().expectStatus().isOk();
+        webTestClient.get().uri("/skippy?category=household&event=room opening open rain").exchange().expectStatus().isOk();
+
+        final ArgumentCaptor<HouseholdNotification> notification = ArgumentCaptor.forClass(HouseholdNotification.class);
+        final ArgumentCaptor<HouseholdMessage> sent = ArgumentCaptor.forClass(HouseholdMessage.class);
+        verify(discordBotService, times(3)).sendHouseholdMessage(notification.capture(), sent.capture());
+        assertThat(notification.getAllValues()).extracting(HouseholdNotification::getEvent).containsExactly(
+            HouseholdEvent.RAIN_STARTED, HouseholdEvent.RAIN_OVER, HouseholdEvent.ROOM_OPENING_OPEN_RAIN);
+        assertThat(sent.getAllValues()).extracting(HouseholdMessage::title)
+            .containsExactly("Deszcz", "Deszcz", "Okno: salon");
+        assertThat(sent.getAllValues().get(0).text()).startsWith("Zaczęło padać o ").endsWith(" Otwarte: Window, Door.");
+        assertThat(sent.getAllValues().get(1).text())
+            .startsWith("Przestało padać o ").endsWith(" - spadło 2,3 mm w 1 h 10 min.");
+        assertThat(sent.getAllValues().get(2).text()).isEqualTo("Otwarte, a pada - zamknij je.");
     }
 
     //without anything but the category: the dishwasher finished, as the task words it

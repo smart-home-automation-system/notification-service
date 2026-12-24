@@ -50,7 +50,10 @@ import java.util.List;
  * the real alarm is; the end is never texted. {@code event=driveway} (HAS-551) is a sample alarm of the driveway gate
  * open for 30 minutes, posted to the intercom channel - with {@code sms=true} refused, as every sample of that channel.
  * {@code event=sauna started}, {@code sauna ready} and {@code sauna heating stalled} (HAS-590) are samples of the sauna
- * with the temperature of its cabin - never texted, so with {@code sms=true} refused.
+ * with the temperature of its cabin - never texted, so with {@code sms=true} refused. {@code event=rain started},
+ * {@code rain over} and {@code room opening open rain} (HAS-636) are samples of the weather station - two openings left
+ * open, 2.3 mm in 70 minutes - and of the window of the living room, posted to the technical channel - never texted, so
+ * with {@code sms=true} refused.
  */
 @RestController
 @RequiredArgsConstructor
@@ -77,8 +80,13 @@ public class DiscordBotController {
     static final String SAUNA_STARTED_SAMPLE = "sauna started";
     static final String SAUNA_READY_SAMPLE = "sauna ready";
     static final String SAUNA_HEATING_STALLED_SAMPLE = "sauna heating stalled";
+    //the values of the three events of the rain (HAS-636): the sample gives them the openings, the amount and a window
+    static final String RAIN_STARTED_SAMPLE = "rain started";
+    static final String RAIN_OVER_SAMPLE = "rain over";
+    static final String RAIN_OPENING_SAMPLE = "room opening open rain";
     //the device of the default sample, and a load of the samples of load shedding
     private static final String DISHWASHER = "Zmywarka";
+    private static final String WEATHER_STATION = "Weather station";
 
     private final DiscordBotService service;
     private final ObjectProvider<SmsSmoke> smsSmoke;
@@ -167,8 +175,50 @@ public class DiscordBotController {
             case SAUNA_STARTED_SAMPLE -> saunaSample(HouseholdEvent.SAUNA_STARTED, subject, 32.5);
             case SAUNA_READY_SAMPLE -> saunaSample(HouseholdEvent.SAUNA_READY, subject, 72.0);
             case SAUNA_HEATING_STALLED_SAMPLE -> saunaSample(HouseholdEvent.SAUNA_HEATING_STALLED, subject, 41.0);
+            case RAIN_STARTED_SAMPLE -> rainStartedSample(subject);
+            case RAIN_OVER_SAMPLE -> rainOverSample(subject);
+            case RAIN_OPENING_SAMPLE -> rainOpeningSample(subject);
             default -> testNotification(event, subject, reminder, member, source);
         };
+    }
+
+    //a sample start of the rain (HAS-636) with two watched openings left open
+    private static HouseholdNotification rainStartedSample(final String subject) {
+        return HouseholdNotification.builder()
+            .event(HouseholdEvent.RAIN_STARTED)
+            .subject(subject == null ? WEATHER_STATION : subject)
+            .deviceId(1L)
+            .occurredAt(LocalDateTime.now(ZoneId.systemDefault()))
+            .reminder(0)
+            .openingsKnown(true)
+            .devices(List.of("Window", "Door"))
+            .build();
+    }
+
+    //a sample end of the rain (HAS-636): 2.3 mm in 70 minutes
+    private static HouseholdNotification rainOverSample(final String subject) {
+        final LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        return HouseholdNotification.builder()
+            .event(HouseholdEvent.RAIN_OVER)
+            .subject(subject == null ? WEATHER_STATION : subject)
+            .deviceId(1L)
+            .occurredAt(now)
+            .reminder(0)
+            .openSince(now.minusMinutes(70))
+            .rainfall(2.3)
+            .build();
+    }
+
+    //a sample window of the living room opened while it rains (HAS-636)
+    private static HouseholdNotification rainOpeningSample(final String subject) {
+        return HouseholdNotification.builder()
+            .event(HouseholdEvent.ROOM_OPENING_OPEN_RAIN)
+            .subject(subject == null ? "Window" : subject)
+            .deviceId(1L)
+            .occurredAt(LocalDateTime.now(ZoneId.systemDefault()))
+            .reminder(0)
+            .room(RoomName.LIVING_ROOM)
+            .build();
     }
 
     //a sample event of the sauna with the temperature of its cabin (HAS-590)

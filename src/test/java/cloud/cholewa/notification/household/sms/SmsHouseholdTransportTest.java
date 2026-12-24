@@ -203,6 +203,17 @@ class SmsHouseholdTransportTest {
             .openSince(LocalDateTime.of(2026, 12, 1, 19, 0)).temperature(7.5).build();
     }
 
+    //HAS-636: none of the three events of the rain is texted, and the recipients are not asked
+    @Test
+    void should_never_text_the_rain() {
+        for (final HouseholdEvent event : List.of(
+            HouseholdEvent.RAIN_STARTED, HouseholdEvent.RAIN_OVER, HouseholdEvent.ROOM_OPENING_OPEN_RAIN)) {
+            assertThat(sut.carries(HouseholdNotification.builder().event(event).subject("Weather station").deviceId(76L)
+                .occurredAt(LocalDateTime.of(2026, 12, 24, 13, 5)).reminder(0).build())).isFalse();
+        }
+        verifyNoInteractions(recipients, client);
+    }
+
     //HAS-590: none of the three events of the sauna is texted, and the recipients are not asked
     @Test
     void should_never_text_the_sauna() {

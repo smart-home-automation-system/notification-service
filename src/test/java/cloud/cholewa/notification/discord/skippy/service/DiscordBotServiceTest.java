@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
@@ -239,6 +240,28 @@ class DiscordBotServiceTest {
         assertThat(sentRequest().embeds().get().getFirst().title().get()).isEqualTo("Domofon");
         verify(skippy, never()).getChannelById(Snowflake.of(HOUSEHOLD_CHANNEL_ID));
         verify(skippy, never()).getChannelById(Snowflake.of(CHANNEL_ID));
+    }
+
+    //HAS-636: the rain is told to the administrators alone - on the technical channel, never the household one nor the
+    //intercom
+    @ParameterizedTest
+    @EnumSource(value = HouseholdEvent.class, names = {"RAIN_STARTED", "RAIN_OVER", "ROOM_OPENING_OPEN_RAIN"})
+    void should_send_the_rain_to_the_technical_channel(final HouseholdEvent event) {
+        discordAccepts();
+        final HouseholdNotification rain = HouseholdNotification.builder()
+            .event(event).subject("Weather station").deviceId(76L)
+            .occurredAt(LocalDateTime.of(2026, 12, 24, 13, 5)).reminder(0).build();
+
+        discordBotService.sendHouseholdMessage(rain, new HouseholdMessage("Deszcz", "Zaczęło padać o 13:05.",
+                "24.12.2026 13:05", 0x3498DB))
+            .as(StepVerifier::create)
+            .verifyComplete();
+
+        final EmbedData embed = sentRequest().embeds().get().getFirst();
+        assertThat(embed.title().get()).isEqualTo("Deszcz");
+        assertThat(embed.description().get()).isEqualTo("Zaczęło padać o 13:05.");
+        verify(skippy, never()).getChannelById(Snowflake.of(HOUSEHOLD_CHANNEL_ID));
+        verify(skippy, never()).getChannelById(Snowflake.of(INTERCOM_CHANNEL_ID));
     }
 
     @Test
